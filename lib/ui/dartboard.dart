@@ -4,26 +4,36 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Gezeichnetes Steeldart-Board (für Logo und Dekoration).
+/// Gezeichnetes Steeldart-Board (Logo, Dekoration und Zielanzeige).
+///
+/// [highlight]: Felder (1–20, 25 = Bull), die golden hervorgehoben werden;
+/// alle anderen Felder werden dann abgedunkelt.
 class Dartboard extends StatelessWidget {
   final double size;
   final bool showNumbers;
+  final Set<int> highlight;
 
-  const Dartboard({super.key, this.size = 160, this.showNumbers = true});
+  const Dartboard({
+    super.key,
+    this.size = 160,
+    this.showNumbers = true,
+    this.highlight = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
     return SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _DartboardPainter(showNumbers)),
+      child: CustomPaint(painter: _DartboardPainter(showNumbers, highlight)),
     );
   }
 }
 
 class _DartboardPainter extends CustomPainter {
   final bool showNumbers;
+  final Set<int> highlight;
 
-  _DartboardPainter(this.showNumbers);
+  _DartboardPainter(this.showNumbers, this.highlight);
 
   static const order = [
     20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5
@@ -95,6 +105,39 @@ class _DartboardPainter extends CustomPainter {
       canvas.drawLine(c + d * f(15.9), c + d * f(170), wire);
     }
 
+    // Ziel hervorheben: Rest abdunkeln, Ziel golden umranden.
+    if (highlight.isNotEmpty) {
+      final dim = Path()..addOval(rect(f(170)));
+      final glow = Path();
+      for (var i = 0; i < 20; i++) {
+        if (!highlight.contains(order[i])) continue;
+        final start = -math.pi / 2 - seg / 2 + i * seg;
+        glow.addPath(
+            Path()
+              ..arcTo(rect(f(170)), start, seg, true)
+              ..arcTo(rect(f(15.9)), start + seg, -seg, false)
+              ..close(),
+            Offset.zero);
+      }
+      if (highlight.contains(25)) glow.addOval(rect(f(15.9)));
+      canvas.drawPath(
+          Path.combine(PathOperation.difference, dim, glow),
+          Paint()..color = Colors.black.withValues(alpha: 0.62));
+      canvas.drawPath(
+          glow,
+          Paint()
+            ..color = BoardColors.gold.withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(4, r / 18)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawPath(
+          glow,
+          Paint()
+            ..color = BoardColors.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.5, r / 60));
+    }
+
     if (!showNumbers) return;
     final numberRadius = (f(170) + outer) / 2;
     final fontSize = (outer - f(170)) * 0.62;
@@ -104,7 +147,9 @@ class _DartboardPainter extends CustomPainter {
         text: TextSpan(
           text: '${order[i]}',
           style: TextStyle(
-            color: BoardColors.metal,
+            color: highlight.contains(order[i])
+                ? BoardColors.gold
+                : BoardColors.metal,
             fontSize: fontSize,
             fontWeight: FontWeight.w700,
           ),
@@ -122,5 +167,7 @@ class _DartboardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DartboardPainter old) =>
-      old.showNumbers != showNumbers;
+      old.showNumbers != showNumbers ||
+      old.highlight.length != highlight.length ||
+      !old.highlight.containsAll(highlight);
 }

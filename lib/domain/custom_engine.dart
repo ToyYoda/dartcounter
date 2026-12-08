@@ -47,9 +47,14 @@ class CustomEngine implements MatchEngine {
   /// Gesetzt, wenn ein Leg/Spiel über das Rundenlimit entschieden wurde.
   bool decidedByLimit = false;
 
-  CustomEngine(this.config, this.playerIds)
+  /// Zustand des Zufallsgenerators (aus der Spiel-ID abgeleitet, damit
+  /// Neuberechnen, Rückgängig und Online-Gegner dieselben Zahlen sehen).
+  int _rng;
+
+  CustomEngine(this.config, this.playerIds, {String seed = ''})
       : rules = config.customRules ??
-            (throw ArgumentError('Eigener Modus ohne Regeln.')) {
+            (throw ArgumentError('Eigener Modus ohne Regeln.')),
+        _rng = _hash(seed) {
     if (playerIds.isEmpty) {
       throw ArgumentError('Mindestens ein Spieler wird benötigt.');
     }
@@ -60,11 +65,33 @@ class CustomEngine implements MatchEngine {
   }
 
   factory CustomEngine.replay(Match match) {
-    final engine = CustomEngine(match.config, match.playerIds);
+    final engine =
+        CustomEngine(match.config, match.playerIds, seed: match.id);
     for (final e in match.events) {
       engine.apply(e);
     }
     return engine;
+  }
+
+  /// FNV-1a, plattformunabhängig (anders als String.hashCode).
+  static int _hash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.codeUnits) {
+      h ^= c;
+      h = (h * 0x01000193) & 0x7fffffff;
+    }
+    return h;
+  }
+
+  /// Zufallszahl von [min] bis [max], reproduzierbar (LCG).
+  int random(int min, int max) {
+    if (max < min) {
+      final t = min;
+      min = max;
+      max = t;
+    }
+    _rng = (_rng * 1103515245 + 12345) & 0x7fffffff;
+    return min + (_rng >> 8) % (max - min + 1);
   }
 
   void _resetLeg() {
@@ -75,6 +102,21 @@ class CustomEngine implements MatchEngine {
     _round = 1;
     _pos = 0;
     _skipEliminated();
+    if (rules.onLegStart.isNotEmpty) {
+      for (final id in playerIds) {
+        _run(rules.onLegStart, _dummyTurn(id), null);
+      }
+    }
+    _startTurnOfCurrent();
+  }
+
+  CustomTurn _dummyTurn(String playerId) =>
+      CustomTurn(playerId, _legIndex, _round, const {});
+
+  /// Aktionen vor der Aufnahme des Spielers, der jetzt dran ist.
+  void _startTurnOfCurrent() {
+    if (rules.onTurnStart.isEmpty || _pos >= playerIds.length) return;
+    _run(rules.onTurnStart, _dummyTurn(currentPlayerId), null);
   }
 
   int get _starter => _legIndex % playerIds.length;
@@ -105,6 +147,19 @@ class CustomEngine implements MatchEngine {
       if (t.playerId == playerId && t.isComplete) return t;
     }
     return null;
+  }
+
+  /// Aktuelle Zielfelder eines Spielers (1–20, 25), siehe
+  /// [CustomRules.targetVars].
+  Set<int> targetsOf(String playerId) {
+    final result = <int>{};
+    for (final v in rules.targetVars) {
+      final x = values[playerId]?[v];
+      if (x == null) continue;
+      final seg = x.round();
+      if ((seg >= 1 && seg <= 20) || seg == 25) result.add(seg);
+    }
+    return result;
   }
 
   int dartsThrownBy(String playerId) => turns
@@ -232,7 +287,10 @@ class CustomEngine implements MatchEngine {
   void _advance(CustomTurn turn) {
     _pos++;
     _skipEliminated();
-    if (_pos < playerIds.length) return;
+    if (_pos < playerIds.length) {
+      _startTurnOfCurrent();
+      return;
+    }
 
     // Runde vorbei.
     final limit = rules.maxRounds;
@@ -247,6 +305,7 @@ class CustomEngine implements MatchEngine {
     _round++;
     _pos = 0;
     _skipEliminated();
+    _startTurnOfCurrent();
   }
 
   void _skipEliminated() {
@@ -326,4 +385,7 @@ class _Scope implements RuleScope {
 
   @override
   int get playerCount => engine.playerIds.length;
+
+  @override
+  int random(int min, int max) => engine.random(min, max);
 }

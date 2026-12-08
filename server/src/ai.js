@@ -20,6 +20,9 @@ Format:
   "dartsPerTurn": Darts pro Aufnahme (Standard 3),
   "vars": {"name": Startwert, ...}  Zahlenwerte je Spieler (z. B. Punkte, Leben, Zielzahl). Namen mit _ am Anfang werden nicht angezeigt. Darf leer sein.
   "labels": {"name": "Anzeigename"},
+  "targets": ["name", ...]  Variablen, deren Wert ein Feld auf dem Board ist (1-20, 25 = Bull), z. B. das aktuelle Ziel. Die App zeigt sie groß auf einer Dartscheibe an. Weglassen, wenn es kein Zielfeld gibt.
+  "onLegStart": [ Aktionen ]  einmal je Spieler zu Spielbeginn (z. B. Zufallsziel festlegen),
+  "onTurnStart": [ Aktionen ]  vor jeder Aufnahme des Spielers, der dran ist (z. B. neues Zufallsziel je Aufnahme),
   "onDart": [ {"if": Bedingung (optional), "set": {"var": Ausdruck, "others.var": Ausdruck}} ]  nach jedem Dart, der Reihe nach,
   "onTurnEnd": [ ... ]  nach jeder vollständigen Aufnahme (nicht nach Bust),
   "bust": Bedingung (optional): Aufnahme ungültig, alle Werte auf den Stand vor der Aufnahme, nächster Spieler,
@@ -40,6 +43,7 @@ Namen:
 - round (Runde ab 1), players (Anzahl Spieler)
 - hits(T17) = Darts dieser Aufnahme genau auf T17; segHits(17) = Darts auf Segment 17 egal welcher Ring; marks(17) = Summe der Multiplikatoren auf 17
 - min(a,b,...), max(...), abs(x), floor(x)
+- random(a,b) = ganze Zufallszahl von a bis b (beide eingeschlossen). Zufall NUR so erzeugen, Startwerte in "vars" sind feste Zahlen. Zufallsziele in onLegStart oder onTurnStart (bzw. nach einem Treffer in onDart) setzen.
 - othersMax(x), othersMin(x), othersSum(x), othersCount(x) (Gegner mit x != 0), allMax(x), allMin(x)
 - In "others.x": Ausdruck wird für jeden Gegner ausgewertet; Variablennamen meinen dort den Gegner, me.x den Werfer.
 Keine anderen Namen oder Funktionen verwenden. Keine Strings in Ausdrücken.
@@ -49,7 +53,7 @@ Beschreibung: Wer zuerst eine Aufnahme mit einer Triple 17 und mindestens 80 Pun
 {"name":"T17 + 80","description":"Wer zuerst in einer Aufnahme eine Triple 17 trifft und dabei mindestens 80 Punkte wirft, gewinnt.","dartsPerTurn":3,"vars":{},"win":"hits(T17) >= 1 && turn.sum >= 80","winCheck":"dart"}
 
 Beschreibung: Around the Clock, 1 bis 20 und dann Bull, egal welcher Ring.
-{"name":"Around the Clock","description":"Triff die Zahlen 1 bis 20 der Reihe nach, danach das Bull. Wer zuerst durch ist, gewinnt.","dartsPerTurn":3,"vars":{"target":1},"labels":{"target":"Ziel"},"onDart":[{"if":"dart.segment == target","set":{"target":"target == 20 ? 25 : target + 1"}}],"win":"target > 25"}
+{"name":"Around the Clock","description":"Triff die Zahlen 1 bis 20 der Reihe nach, danach das Bull. Wer zuerst durch ist, gewinnt.","dartsPerTurn":3,"vars":{"target":1},"labels":{"target":"Ziel"},"targets":["target"],"onDart":[{"if":"dart.segment == target","set":{"target":"target == 20 ? 25 : target + 1"}}],"win":"target > 25"}
 
 Beschreibung: 10 Runden, wer die meisten Punkte hat, gewinnt.
 {"name":"Highscore 10","description":"Zehn Runden lang zählen alle Punkte. Wer am Ende die meisten hat, gewinnt.","dartsPerTurn":3,"vars":{"score":0},"labels":{"score":"Punkte"},"onDart":[{"set":{"score":"score + dart.score"}}],"win":"false","maxRounds":10,"atLimit":{"var":"score","best":"highest"}}
@@ -62,6 +66,9 @@ Beschreibung: 170 runterspielen, genau auf 0, überwerfen zählt nicht.
 
 Beschreibung: Wer eine Triple trifft, zieht allen anderen 10 Punkte ab. Start 100, wer auf 0 fällt, ist raus.
 {"name":"Triple-Angriff","description":"Alle starten mit 100 Punkten. Jede Triple zieht allen Gegnern 10 Punkte ab. Wer auf 0 fällt, scheidet aus; der Letzte gewinnt.","dartsPerTurn":3,"vars":{"hp":100},"labels":{"hp":"Punkte"},"onDart":[{"if":"dart.triple","set":{"others.hp":"hp - 10"}}],"eliminated":"hp <= 0","win":"false"}
+
+Beschreibung: Jede Aufnahme wird eine zufällige Zahl von 1 bis 20 als Ziel gezogen. Single 1 Punkt, Double 2, Triple 3. Wer zuerst 15 Punkte hat, gewinnt.
+{"name":"Zufallsziel","description":"Vor jeder Aufnahme wird eine Zahl von 1 bis 20 ausgelost. Treffer darauf zählen 1 (Single), 2 (Double) oder 3 (Triple) Punkte. Wer zuerst 15 Punkte hat, gewinnt.","dartsPerTurn":3,"vars":{"score":0,"target":0},"labels":{"score":"Punkte","target":"Ziel"},"targets":["target"],"onTurnStart":[{"set":{"target":"random(1, 20)"}}],"onDart":[{"if":"dart.segment == target","set":{"score":"score + dart.mult"}}],"win":"score >= 15"}
 
 Wenn die Beschreibung Lücken hat, triff eine vernünftige, übliche Annahme und nenne sie in "description". Wenn das Spiel sonst nie enden würde, setze ein sinnvolles Rundenlimit.`;
 

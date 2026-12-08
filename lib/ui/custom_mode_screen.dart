@@ -15,7 +15,16 @@ class CustomModeResult {
 /// Spielmodus frei beschreiben, von der KI in Regeln übersetzen lassen,
 /// prüfen, anpassen und speichern oder einmalig spielen.
 class CustomModeScreen extends StatefulWidget {
-  const CustomModeScreen({super.key});
+  /// Zum Ändern: bestehende Regeln, ihre Beschreibung und ggf. die ID des
+  /// gespeicherten Modus.
+  final CustomRules? initialRules;
+  final String? initialPrompt;
+  final String? savedId;
+
+  const CustomModeScreen(
+      {super.key, this.initialRules, this.initialPrompt, this.savedId});
+
+  bool get isEdit => initialRules != null;
 
   @override
   State<CustomModeScreen> createState() => _CustomModeScreenState();
@@ -27,6 +36,15 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
   CustomRules? _rules;
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _rules = widget.initialRules;
+    _description.text = widget.initialPrompt?.trim().isNotEmpty == true
+        ? widget.initialPrompt!
+        : widget.initialRules?.description ?? '';
+  }
 
   static const _examples = [
     'Wer zuerst eine Aufnahme mit einer Triple 17 und mindestens 80 Punkten wirft, gewinnt.',
@@ -76,11 +94,16 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
 
   void _finish({required bool save}) {
     final rules = _rules!;
+    final state = AppScope.read(context);
+    final prompt = _description.text.trim();
     String? id;
     if (save) {
-      id = AppScope.read(context)
-          .saveCustomMode(rules, _description.text.trim())
-          .id;
+      if (widget.savedId != null) {
+        state.updateCustomMode(widget.savedId!, rules, prompt);
+        id = widget.savedId;
+      } else {
+        id = state.saveCustomMode(rules, prompt).id;
+      }
     }
     Navigator.of(context).pop(CustomModeResult(rules, id));
   }
@@ -91,7 +114,8 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
     final rules = _rules;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Eigener Modus')),
+      appBar: AppBar(
+          title: Text(widget.isEdit ? 'Regeln ändern' : 'Eigener Modus')),
       bottomNavigationBar: rules == null || _busy
           ? null
           : SafeArea(
@@ -102,9 +126,11 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _finish(save: false),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text('Einmal spielen'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(widget.savedId != null
+                              ? 'Nur diesmal'
+                              : 'Einmal spielen'),
                         ),
                       ),
                     ),
@@ -113,9 +139,11 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                       child: FilledButton.icon(
                         onPressed: () => _finish(save: true),
                         icon: const Icon(Icons.bookmark_add_outlined),
-                        label: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text('Speichern'),
+                        label: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(widget.savedId != null
+                              ? 'Änderung speichern'
+                              : 'Speichern'),
                         ),
                       ),
                     ),

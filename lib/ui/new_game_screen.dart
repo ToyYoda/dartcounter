@@ -285,6 +285,21 @@ class _NewGameScreenState extends State<NewGameScreen> {
     });
   }
 
+  Future<void> _editCustom(String id) async {
+    final m = AppScope.read(context).customModes.firstWhere((m) => m.id == id);
+    final result = await Navigator.of(context).push<CustomModeResult>(
+        MaterialPageRoute(
+            builder: (_) => CustomModeScreen(
+                initialRules: m.rules,
+                initialPrompt: m.prompt,
+                savedId: m.id)));
+    if (result == null || !mounted) return;
+    setState(() {
+      _customRules = result.rules;
+      _customId = result.savedId;
+    });
+  }
+
   Future<void> _renameCustom(String id, String current) async {
     final controller = TextEditingController(text: current);
     final name = await showDialog<String>(
@@ -398,6 +413,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
                 switch (action) {
                   case 'rules':
                     showRulesDialog(context, m.rules);
+                  case 'edit':
+                    _editCustom(m.id);
                   case 'rename':
                     _renameCustom(m.id, m.rules.name);
                   case 'delete':
@@ -406,6 +423,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'rules', child: Text('Regeln ansehen')),
+                PopupMenuItem(value: 'edit', child: Text('Regeln ändern')),
                 PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
                 PopupMenuItem(value: 'delete', child: Text('Löschen')),
               ],
