@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/statistics.dart';
+import '../training/training_stats.dart';
 import 'app_scope.dart';
 
 class StatsScreen extends StatelessWidget {
@@ -99,6 +100,8 @@ class PlayerStatsScreen extends StatelessWidget {
           Text('Cricket', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           _TileWrap(tiles: cricketTiles),
+          const SizedBox(height: 24),
+          TrainingStatsSection(playerId: playerId),
           if (x01Values.length >= 2) ...[
             const SizedBox(height: 24),
             Text('X01-Schnitt-Verlauf', style: theme.textTheme.titleMedium),
