@@ -87,10 +87,10 @@ class HomeScreen extends StatelessWidget {
                 if (isCamera)
                   _MenuButton(
                     icon: Icons.videocam,
-                    label: 'Kamera für ${pairing!.partnerName}',
+                    label: 'Kamera für ${pairing.partnerName}',
                     primary: true,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => CameraModeScreen(pairing: pairing!))),
+                        builder: (_) => CameraModeScreen(pairing: pairing))),
                   ),
                 _MenuButton(
                   icon: Icons.play_arrow,
