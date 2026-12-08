@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -122,6 +123,32 @@ class AppState extends ChangeNotifier {
     return mode;
   }
 
+  /// Ersetzt die Regeln eines gespeicherten Modus (nach "Regeln ändern").
+  void updateCustomMode(String id, CustomRules rules, String prompt) {
+    _customModes = [
+      for (final m in _customModes)
+        if (m.id == id)
+          SavedCustomMode(
+              id: m.id, prompt: prompt, rules: rules, createdAt: m.createdAt)
+        else
+          m
+    ];
+    _persist(() => storage.saveCustomModes(_customModes));
+    notifyListeners();
+  }
+
+  /// Der gespeicherte Modus mit genau diesen Regeln (oder diesem Namen).
+  SavedCustomMode? customModeFor(CustomRules rules) {
+    final raw = jsonEncode(rules.toJson());
+    for (final m in _customModes) {
+      if (jsonEncode(m.rules.toJson()) == raw) return m;
+    }
+    for (final m in _customModes) {
+      if (m.rules.name == rules.name) return m;
+    }
+    return null;
+  }
+
   void renameCustomMode(String id, String name) {
     _customModes = [
       for (final m in _customModes)
@@ -157,7 +184,7 @@ class AppState extends ChangeNotifier {
       events: const [],
       startedAt: DateTime.now(),
     );
-    _engine = MatchEngine.create(config, playerIds);
+    _engine = MatchEngine.create(config, playerIds, matchId: _current!.id);
     perTurnInput = config.perTurnInput;
     _saveCurrent();
     notifyListeners();

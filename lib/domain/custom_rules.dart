@@ -15,6 +15,9 @@ import 'dart_throw.dart';
 ///   "dartsPerTurn": 3,
 ///   "vars": {"score": 0},                 // Werte je Spieler + Startwert
 ///   "labels": {"score": "Punkte"},        // Anzeige; Namen mit _ verborgen
+///   "targets": ["target"],                // Variablen mit Zielfeld (1–20, 25)
+///   "onLegStart": [ ... ],                // einmal je Spieler zu Leg-Beginn
+///   "onTurnStart": [ ... ],               // vor jeder Aufnahme des Werfers
 ///   "onDart": [{"if": "...", "set": {"score": "score + dart.score"}}],
 ///   "onTurnEnd": [ ... ],
 ///   "bust": "score > 100",                // Aufnahme ungültig, zurücksetzen
@@ -34,6 +37,12 @@ class CustomRules {
   /// Spielervariablen mit Startwert, in Anzeigereihenfolge.
   final Map<String, num> vars;
   final Map<String, String> labels;
+
+  /// Variablen, deren Wert ein Feld auf dem Board ist (1–20, 25 = Bull).
+  /// Werden als Ziel auf einer Dartscheibe hervorgehoben.
+  final List<String> targetVars;
+  final List<RuleAction> onLegStart;
+  final List<RuleAction> onTurnStart;
   final List<RuleAction> onDart;
   final List<RuleAction> onTurnEnd;
   final Expr? bust;
@@ -54,6 +63,9 @@ class CustomRules {
     required this.dartsPerTurn,
     required this.vars,
     required this.labels,
+    required this.targetVars,
+    required this.onLegStart,
+    required this.onTurnStart,
     required this.onDart,
     required this.onTurnEnd,
     required this.bust,
@@ -124,6 +136,23 @@ class CustomRules {
     }
 
     final scope = vars.keys.toSet();
+
+    // Zielvariablen: ausdrücklich angegeben oder am Namen erkennbar.
+    final targetVars = <String>[];
+    final targetsJson = json['targets'];
+    if (targetsJson is List) {
+      for (final t in targetsJson) {
+        if (vars.containsKey(t.toString())) targetVars.add(t.toString());
+      }
+    } else {
+      for (final v in vars.keys) {
+        final n = v.toLowerCase();
+        final l = (labels[v] ?? '').toLowerCase();
+        if (n.contains('target') || n.contains('ziel') || l.contains('ziel')) {
+          targetVars.add(v);
+        }
+      }
+    }
     Expr? expr(String key) {
       final v = json[key];
       if (v == null || (v is String && v.trim().isEmpty)) return null;
@@ -193,6 +222,9 @@ class CustomRules {
       dartsPerTurn: darts,
       vars: vars,
       labels: labels,
+      targetVars: targetVars,
+      onLegStart: actions('onLegStart'),
+      onTurnStart: actions('onTurnStart'),
       onDart: actions('onDart'),
       onTurnEnd: actions('onTurnEnd'),
       bust: expr('bust'),
@@ -219,6 +251,8 @@ class CustomRules {
     return [
       '$dartsPerTurn Darts pro Aufnahme',
       if (vars.isNotEmpty) 'Start: ${vs(vars)}',
+      if (onLegStart.isNotEmpty) 'Zu Beginn:\n${acts(onLegStart)}',
+      if (onTurnStart.isNotEmpty) 'Vor jeder Aufnahme:\n${acts(onTurnStart)}',
       if (onDart.isNotEmpty) 'Nach jedem Dart:\n${acts(onDart)}',
       if (onTurnEnd.isNotEmpty) 'Nach jeder Aufnahme:\n${acts(onTurnEnd)}',
       if (bust != null) 'Überworfen (Aufnahme zählt nicht), wenn: ${bust!.source}',
@@ -294,6 +328,10 @@ abstract class RuleScope {
   List<DartThrow> get turnDarts;
   int get round;
   int get playerCount;
+
+  /// Zufallszahl von [min] bis [max] (beide eingeschlossen). Reproduzierbar:
+  /// dieselbe Partie liefert beim Neuberechnen dieselben Zahlen.
+  int random(int min, int max);
 }
 
 typedef _Eval = num Function(RuleScope s);
@@ -323,7 +361,8 @@ int dartCode(DartThrow d) => d.isMiss ? 0 : d.multiplier * 100 + d.segment;
 ///    `segHits(17)` (Darts auf Segment 17, egal welcher Ring),
 ///    `marks(17)` (Summe der Multiplikatoren auf Segment 17),
 ///    `othersMax(x)`, `othersMin(x)`, `othersSum(x)`, `allMax(x)`,
-///    `allMin(x)`, `othersCount(x)` (Gegner, bei denen x ≠ 0)
+///    `allMin(x)`, `othersCount(x)` (Gegner, bei denen x ≠ 0),
+///    `random(a, b)` (ganze Zufallszahl von a bis b)
 class Expr {
   final String source;
   final _Eval _eval;
@@ -606,6 +645,9 @@ class _Parser {
           }
           return r;
         };
+      case 'random':
+        arity(2);
+        return (s) => s.random(args[0](s).floor(), args[1](s).floor());
       case 'abs':
         arity(1);
         return (s) => args[0](s).abs();

@@ -23,15 +23,17 @@ abstract class MatchEngine {
   /// Wendet ein gespeichertes Ereignis an.
   void apply(GameEvent event);
 
-  static MatchEngine create(GameConfig config, List<String> playerIds) =>
+  /// [matchId] dient im eigenen Modus als Startwert für Zufallszahlen.
+  static MatchEngine create(GameConfig config, List<String> playerIds,
+          {String matchId = ''}) =>
       switch (config.mode) {
         GameMode.cricket => CricketEngine(config, playerIds),
-        GameMode.custom => CustomEngine(config, playerIds),
+        GameMode.custom => CustomEngine(config, playerIds, seed: matchId),
         GameMode.x01 => GameEngine(config, playerIds),
       };
 
   static MatchEngine replay(Match match) {
-    final engine = create(match.config, match.playerIds);
+    final engine = create(match.config, match.playerIds, matchId: match.id);
     for (final e in match.events) {
       engine.apply(e);
     }

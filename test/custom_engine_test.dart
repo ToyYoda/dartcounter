@@ -207,4 +207,79 @@ void main() {
     final restored = GameConfig.fromJson(json);
     expect(restored.customRules!.name, 'Erster T20');
   });
+
+  test('Zufallsziel: reproduzierbar, im Bereich und nicht immer gleich', () {
+    final rules = CustomRules.fromJson({
+      'name': 'Zufall',
+      'vars': {'target': 0, 'score': 0},
+      'onTurnStart': [
+        {'set': {'target': 'random(1, 20)'}}
+      ],
+      'onDart': [
+        {'if': 'dart.segment == target', 'set': {'score': 'score + 1'}}
+      ],
+      'win': 'false',
+      'maxRounds': 30,
+      'atLimit': {'var': 'score', 'best': 'highest'},
+    });
+    final config = GameConfig(mode: GameMode.custom, customRules: rules);
+    List<num> run(String seed) {
+      final e = MatchEngine.create(config, ['a', 'b'], matchId: seed)
+          as CustomEngine;
+      final targets = <num>[];
+      for (var i = 0; i < 20; i++) {
+        targets.add(e.values[e.currentPlayerId]!['target']!);
+        for (var d = 0; d < 3; d++) {
+          e.throwDart(miss);
+        }
+      }
+      return targets;
+    }
+
+    final a1 = run('spiel-1');
+    final a2 = run('spiel-1');
+    final b = run('spiel-2');
+    expect(a1, a2);
+    expect(a1.every((t) => t >= 1 && t <= 20), isTrue);
+    expect(a1.toSet().length, greaterThan(5));
+    expect(a1, isNot(b));
+  });
+
+  test('onLegStart setzt Startwerte je Spieler', () {
+    final e = engineFor({
+      'name': 'Start',
+      'vars': {'target': 0},
+      'onLegStart': [
+        {'set': {'target': 'random(5, 5)'}}
+      ],
+      'win': 'false',
+    });
+    expect(e.values['a']!['target'], 5);
+    expect(e.values['b']!['target'], 5);
+  });
+
+  test('Zielfelder werden erkannt', () {
+    final e = engineFor({
+      'name': 'ATC',
+      'vars': {'target': 1, 'score': 0},
+      'onDart': [
+        {
+          'if': 'dart.segment == target',
+          'set': {'target': 'target == 20 ? 25 : target + 1'}
+        }
+      ],
+      'win': 'target > 25',
+    });
+    expect(e.rules.targetVars, ['target']);
+    expect(e.targetsOf('a'), {1});
+    e.throwDart(const DartThrow(1, 1));
+    expect(e.targetsOf('a'), {2});
+    final explicit = CustomRules.fromJson({
+      'name': 'x',
+      'vars': {'feld': 3},
+      'targets': ['feld'],
+      'win': 'false',
+    });
+    expect(explicit.targetVars, ['feld']);
+  });
 }

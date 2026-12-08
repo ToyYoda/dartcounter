@@ -6,10 +6,14 @@ import '../domain/cricket_engine.dart';
 import '../domain/custom_engine.dart';
 import '../domain/custom_rules.dart';
 import '../domain/dart_throw.dart';
+import '../domain/game_config.dart';
 import '../domain/game_engine.dart';
+import '../domain/match.dart';
 import '../domain/match_engine.dart';
 import '../online/online_session.dart';
 import 'app_scope.dart';
+import 'custom_mode_screen.dart';
+import 'dartboard.dart';
 import 'online_video.dart';
 import 'theme.dart';
 
@@ -123,6 +127,7 @@ class _GameScreenState extends State<GameScreen> {
             setState(() => _multiplier = _multiplier == m ? 1 : m),
         onThrow: _throw,
         onUndo: canUndo ? state.undo : null,
+        targets: custom?.targetsOf(custom.currentPlayerId) ?? const {},
       );
     }
 
@@ -569,9 +574,14 @@ class _CustomBoard extends StatelessWidget {
     final turn = engine.currentTurn;
     final limit = rules.maxRounds;
 
+    final targets = engine.isFinished
+        ? const <int>{}
+        : engine.targetsOf(engine.currentPlayerId);
+
     return ListView(
       padding: const EdgeInsets.all(8),
       children: [
+        if (targets.isNotEmpty) _TargetPanel(targets: targets),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
           child: Text(
@@ -675,6 +685,67 @@ class _CustomBoard extends StatelessWidget {
   }
 }
 
+/// Aktuelles Ziel: Dartscheibe mit hervorgehobenem Feld und große Zahl.
+class _TargetPanel extends StatelessWidget {
+  final Set<int> targets;
+
+  const _TargetPanel({required this.targets});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sorted = targets.toList()..sort();
+    final label = sorted.map((t) => t == 25 ? 'Bull' : '$t').join(' · ');
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: BoardColors.gold),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 20, 12),
+        child: Row(
+          children: [
+            Dartboard(size: 132, highlight: targets),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('ZIEL',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                          color: BoardColors.metal, letterSpacing: 3)),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 350),
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: CurvedAnimation(
+                          parent: anim, curve: Curves.easeOutBack),
+                      child: FadeTransition(opacity: anim, child: child),
+                    ),
+                    child: FittedBox(
+                      key: ValueKey(label),
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        label,
+                        style: theme.textTheme.displayMedium?.copyWith(
+                          fontSize: 64,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          color: BoardColors.gold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------- Eingabe
 
 class _PadKey extends StatelessWidget {
@@ -733,6 +804,9 @@ class _DartPad extends StatelessWidget {
   final ValueChanged<int> onThrow;
   final VoidCallback? onUndo;
 
+  /// Zielfelder (eigener Modus), deren Tasten golden leuchten.
+  final Set<int> targets;
+
   const _DartPad({
     required this.numbers,
     required this.columns,
@@ -740,6 +814,7 @@ class _DartPad extends StatelessWidget {
     required this.onMultiplier,
     required this.onThrow,
     required this.onUndo,
+    this.targets = const {},
   });
 
   @override
@@ -777,7 +852,10 @@ class _DartPad extends StatelessWidget {
                 if (r * columns + c < numbers.length)
                   _PadKey(numLabel(numbers[r * columns + c]),
                       () => onThrow(numbers[r * columns + c]),
-                      color: accentFor(numbers[r * columns + c]),
+                      highlighted: targets.contains(numbers[r * columns + c]),
+                      color: targets.contains(numbers[r * columns + c])
+                          ? BoardColors.gold
+                          : accentFor(numbers[r * columns + c]),
                       fill: fillFor(numbers[r * columns + c]))
                 else
                   const Expanded(child: SizedBox()),
@@ -785,7 +863,12 @@ class _DartPad extends StatelessWidget {
           Row(children: [
             _PadKey(multiplier == 2 ? 'Bull' : '25',
                 multiplier == 3 ? null : () => onThrow(25),
-                color: multiplier == 2 ? BoardColors.red : BoardColors.green),
+                highlighted: targets.contains(25),
+                color: targets.contains(25)
+                    ? BoardColors.gold
+                    : multiplier == 2
+                        ? BoardColors.red
+                        : BoardColors.green),
             _PadKey('Miss', () => onThrow(0), fill: BoardColors.blackSoft),
             _PadKey('↶', onUndo, color: BoardColors.metalDark),
           ]),
@@ -947,6 +1030,16 @@ class _WinnerPanel extends StatelessWidget {
             },
             child: const Text('Speichern & beenden'),
           ),
+          if (match.config.isCustom &&
+              match.config.customRules != null &&
+              !state.isOnline) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Regeln ändern & Revanche'),
+              onPressed: () => _editAndRematch(context, match),
+            ),
+          ],
           const SizedBox(height: 8),
           TextButton(
             onPressed: state.canUndo ? state.undo : null,
@@ -956,6 +1049,32 @@ class _WinnerPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Eigener Modus: Regeln nach dem Spiel ändern und mit den neuen Regeln
+/// eine Revanche starten. Das beendete Spiel bleibt mit den alten Regeln
+/// gespeichert.
+Future<void> _editAndRematch(BuildContext context, Match match) async {
+  final state = AppScope.read(context);
+  final rules = match.config.customRules!;
+  final saved = state.customModeFor(rules);
+  final result = await Navigator.of(context).push<CustomModeResult>(
+      MaterialPageRoute(
+          builder: (_) => CustomModeScreen(
+              initialRules: rules,
+              initialPrompt: saved?.prompt,
+              savedId: saved?.id)));
+  if (result == null) return;
+  final old = match.config;
+  final config = GameConfig(
+    mode: GameMode.custom,
+    legsToWin: old.legsToWin,
+    perTurnInput: state.perTurnInput,
+    customRules: result.rules,
+  );
+  final order = [...match.playerIds.skip(1), match.playerIds.first];
+  state.finishMatch();
+  state.startMatch(config, order);
 }
 
 /// Online: Der Gegner ist am Zug.
