@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dart Counter – kostenloser Steeldart-Zähler für Android und Windows</title>
+<meta name="description" content="Kostenloser Dart-Counter für 301/501, Cricket, eigene Spielmodi per KI, Online-Spiele mit Video, Trainingsspiele und Langzeitstatistik. Für Android und Windows.">
+<meta name="theme-color" content="#111111">
+<meta property="og:title" content="Dart Counter">
+<meta property="og:description" content="Kostenloser Steeldart-Zähler mit Training, Statistik, Online-Spiel und eigenen Spielmodi.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23C9A24A' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%231E7A46'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23B3261E'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: Fraunces; src: url(fonts/Fraunces-SemiBold.ttf) format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Fraunces; src: url(fonts/Fraunces-ExtraBold.ttf) format('truetype'); font-weight: 800; font-display: swap; }
+@font-face { font-family: Inter; src: url(fonts/Inter-Regular.ttf) format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Inter; src: url(fonts/Inter-SemiBold.ttf) format('truetype'); font-weight: 600; font-display: swap; }
+
+:root {
+  --black: #111111; --soft: #161513; --surface: #1A1916; --surface2: #1F1D18;
+  --line: #2B2924; --key: #34312A; --cream: #EDE6D6; --dim: #A39C8C;
+  --red: #B3261E; --green: #1E7A46; --gold: #C9A24A; --gold-soft: rgba(201,162,74,.14);
+  --serif: Fraunces, Georgia, serif; --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--black); color: var(--cream); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--gold); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.eyebrow { font: 600 12px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); }
+h1, h2, h3 { font-family: var(--serif); margin: 0; line-height: 1.08; }
+h2 { font-size: clamp(32px, 4.4vw, 48px); font-weight: 800; letter-spacing: -.01em; }
+h3 { font-size: 22px; font-weight: 600; }
+.lead { color: var(--dim); font-size: 19px; max-width: 620px; }
+.rule { height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: .5; border: 0; margin: 0; }
+
+/* Navigation */
+nav { position: sticky; top: 0; z-index: 10; background: rgba(17,17,17,.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 800 18px/1 var(--serif); letter-spacing: .12em; color: var(--cream); }
+.brand:hover { text-decoration: none; }
+nav .links { margin-left: auto; display: flex; gap: 24px; font-size: 15px; }
+nav .links a { color: var(--dim); }
+nav .links a:hover { color: var(--cream); text-decoration: none; }
+@media (max-width: 720px) { nav .links a:not(.cta) { display: none; } }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; font: 600 16px/1 var(--sans); border: 1px solid var(--key); color: var(--cream); background: var(--surface); transition: transform .15s, border-color .15s, background .15s; cursor: pointer; }
+.btn:hover { text-decoration: none; border-color: var(--gold); transform: translateY(-1px); }
+.btn.primary { background: var(--gold); color: var(--black); border-color: var(--gold); }
+.btn.primary:hover { background: #d7b25c; }
+.btn small { font-weight: 400; opacity: .7; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+
+/* Hero */
+.hero { position: relative; overflow: hidden; background: radial-gradient(ellipse at 70% 30%, #1C1A16 0%, var(--black) 62%); }
+.hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; padding-top: 88px; padding-bottom: 96px; }
+.hero h1 { font-size: clamp(48px, 7vw, 88px); font-weight: 800; letter-spacing: -.02em; margin: 18px 0 20px; }
+.hero h1 em { font-style: normal; color: var(--gold); }
+.hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 32px 0 18px; }
+.hero .meta { color: var(--dim); font-size: 14px; }
+.stage { position: relative; aspect-ratio: 1; max-width: 500px; justify-self: center; width: 100%; }
+.stage svg.board { width: 100%; height: 100%; filter: drop-shadow(0 30px 60px rgba(0,0,0,.7)); }
+.float { position: absolute; background: rgba(26,25,22,.94); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; box-shadow: 0 20px 40px rgba(0,0,0,.5); }
+.float .k { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
+.float .v { font: 800 34px/1.1 var(--serif); color: var(--gold); }
+.float .s { font-size: 13px; color: var(--cream); }
+.float.a { left: -6%; bottom: 10%; }
+.float.b { right: -4%; top: 8%; }
+@media (max-width: 880px) {
+  .hero .wrap { grid-template-columns: 1fr; padding-top: 56px; }
+  .stage { max-width: 380px; }
+  .float.a { left: 0; } .float.b { right: 0; }
+}
+
+/* Abschnitte */
+section { padding: 96px 0; }
+.head { margin-bottom: 48px; }
+.head h2 { margin: 14px 0 14px; }
+
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 28px; transition: border-color .2s, transform .2s; }
+.card:hover { border-color: var(--key); transform: translateY(-2px); }
+.card .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); margin-bottom: 18px; }
+.card .icon svg { width: 22px; height: 22px; }
+.card h3 { margin-bottom: 8px; }
+.card p { margin: 0; color: var(--dim); font-size: 16px; }
+.card ul { margin: 12px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 15px; }
+.card li { padding-left: 18px; position: relative; margin: 4px 0; }
+.card li::before { content: ''; position: absolute; left: 2px; top: .65em; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+
+/* Training */
+.training { background: var(--soft); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+@media (max-width: 900px) { .games { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .games { grid-template-columns: 1fr; } }
+.game { background: var(--black); padding: 28px; }
+.game .num { font: 800 15px/1 var(--serif); color: var(--gold); }
+.game h3 { margin: 10px 0 6px; }
+.game .tag { display: inline-block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--key); border-radius: 999px; padding: 4px 10px; margin-bottom: 10px; }
+.game p { margin: 0; color: var(--dim); font-size: 15px; }
+
+/* Download */
+.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 900px) { .downloads { grid-template-columns: 1fr; } }
+.dl { display: flex; flex-direction: column; gap: 10px; background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
+.dl.best { border-color: var(--gold); background: linear-gradient(180deg, rgba(201,162,74,.08), var(--soft) 60%); }
+.dl .badge { align-self: flex-start; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--black); background: var(--gold); border-radius: 999px; padding: 4px 10px; }
+.dl p { margin: 0 0 8px; color: var(--dim); font-size: 15px; flex: 1; }
+.dl .btn { justify-content: center; }
+.note { margin-top: 20px; color: var(--dim); font-size: 14px; }
+
+/* Feedback */
+.feedback .wrap { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: start; }
+@media (max-width: 900px) { .feedback .wrap { grid-template-columns: 1fr; } }
+form { background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 28px; display: grid; gap: 18px; }
+label { display: grid; gap: 8px; font-size: 14px; color: var(--dim); }
+input, select, textarea { width: 100%; font: 400 16px/1.4 var(--sans); color: var(--cream); background: var(--black); border: 1px solid var(--key); border-radius: 10px; padding: 12px 14px; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+textarea { min-height: 150px; resize: vertical; }
+.types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 520px) { .types { grid-template-columns: repeat(2, 1fr); } }
+.types { position: relative; }
+.types input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.types label { display: block; text-align: center; padding: 12px 8px; border: 1px solid var(--key); border-radius: 10px; color: var(--cream); cursor: pointer; font-weight: 600; font-size: 15px; transition: all .15s; }
+.types input:checked + label { background: var(--gold); border-color: var(--gold); color: var(--black); }
+.types input:focus-visible + label { box-shadow: 0 0 0 3px var(--gold-soft); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.status { min-height: 24px; font-size: 15px; }
+.status.ok { color: #7FC79B; } .status.err { color: #E0796F; }
+.privacy { font-size: 13px; color: var(--dim); margin: 0; }
+.steps { display: grid; gap: 14px; margin-top: 28px; }
+.step { display: flex; gap: 14px; align-items: flex-start; color: var(--dim); }
+.step b { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); font: 800 14px/1 var(--serif); }
+
+footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--dim); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#111" stroke="#4A463D"/><circle cx="16" cy="16" r="11" fill="none" stroke="#C9A24A" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="#1E7A46"/><circle cx="16" cy="16" r="2" fill="#B3261E"/></svg>DART COUNTER</a>
+    <div class="links">
+      <a href="#features">Funktionen</a>
+      <a href="#training">Training</a>
+      <a href="#download">Download</a>
+      <a href="#feedback" class="cta">Feedback</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Kostenlos · Android &amp; Windows</span>
+      <h1>Jeder Dart <em>zählt.</em></h1>
+      <p class="lead">Der Steeldart-Zähler für dein Board zu Hause: 301 und 501, Cricket, eigene Spielmodi, Online-Duelle mit Video, Trainingsspiele und eine Statistik, die mit dir wächst. Ohne Werbung, ohne Konto.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-arm64.apk">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.4.4 0 00-.69-.4l-1.86 3.22A11.4 11.4 0 0012 8.1c-1.77 0-3.43.4-4.89 1.02L5.25 5.9a.4.4 0 10-.69.4L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z"/></svg>
+          Für Android laden
+        </a>
+        <a class="btn" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-windows-0.1.zip">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3v-6zm8.5-1.15L21 3v8.5h-9.5V4.35zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.35V12.5z"/></svg>
+          Für Windows
+        </a>
+      </div>
+      <div class="meta">Version 0.1 · <a href="https://github.com/ToyYoda/dartcounter/releases">alle Versionen</a> · <a href="https://github.com/ToyYoda/dartcounter">Quellcode</a></div>
+    </div>
+    <div class="stage">
+      <svg class="board" id="board" viewBox="-200 -200 400 400" role="img" aria-label="Dartscheibe mit hervorgehobener Triple 20"></svg>
+      <div class="float b"><div class="k">Rest</div><div class="v">141</div><div class="s">T20 · T19 · D12</div></div>
+      <div class="float a"><div class="k">Ø 3 Darts</div><div class="v">67,4</div><div class="s">Bestes Leg: 15 Darts</div></div>
+    </div>
+  </div>
+</header>
+<hr class="rule">
+
+<section id="features">
+  <div class="wrap">
+    <div class="head">
+      <span class="eyebrow">Funktionen</span>
+      <h2>Alles, was ans Board gehört.</h2>
+      <p class="lead">Schnell eingetippt, sauber gerechnet und mit Rückgängig für jeden Wurf. Dein Spielstand wird nach jedem Dart gespeichert.</p>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></div>
+        <h3>301 &amp; 501</h3>
+        <p>Für mehrere Spieler an einem Board.</p>
+        <ul><li>Double-In und Double-Out wählbar</li><li>Legs: First to …</li><li>Eingabe pro Dart oder pro Aufnahme</li><li>Finish-Vorschläge bis 170</li></ul>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16M9 4v16M15 4v16"/></svg></div>
+        <h3>Cricket</h3>
+        <p>15 bis 20 und Bull schließen.</p>
+        <ul><li>Mit Punkten</li><li>Cut-Throat-Variante</li><li>Ohne Punkte, nur schließen</li></ul>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></div>
+        <h3>Eigene Spielmodi</h3>
+        <p>Beschreib dein Lieblingsspiel in eigenen Worten. Die KI macht daraus feste Regeln, die App spielt sie ohne Internet.</p>
+        <ul><li>Zufallsziele und Zielanzeige</li><li>Regeln jederzeit anpassbar</li></ul>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></div>
+        <h3>Online mit Video</h3>
+        <p>Spiel gegen Freunde an ihrem eigenen Board. Ihr seht euch per Kamera, die Würfe laufen synchron.</p>
+        <ul><li>Raum-Code teilen, fertig</li><li>Direkte Verbindung zwischen den Geräten</li></ul>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>Training</h3>
+        <p>Sechs Solo-Spiele für Doppel, Finishes und Scoring, mit Zielanzeige auf der Dartscheibe und Bestwerten.</p>
+        <ul><li>Around the Clock, Bob's 27, Shanghai</li><li>Scoring, 121 Checkout, Catch 40</li></ul>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+        <h3>Statistik</h3>
+        <p>Spielerprofile, die über jedes Spiel mitrechnen.</p>
+        <ul><li>3-Dart-Schnitt und First 9</li><li>Checkout-Quote, 180er, bestes Leg</li><li>Cricket-MPR und Trainings-Bestwerte</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="training" class="training">
+  <div class="wrap">
+    <div class="head">
+      <span class="eyebrow">Training</span>
+      <h2>Allein am Board, trotzdem mit Ziel.</h2>
+      <p class="lead">Die App zeigt dir das nächste Ziel groß auf einer Mini-Dartscheibe, schlägt bei Finishes den Weg vor und merkt sich deine Bestwerte.</p>
+    </div>
+    <div class="games">
+      <div class="game"><div class="num">01</div><h3>Around the Clock</h3><span class="tag">Treffsicherheit</span><p>1 bis 20 und Bull der Reihe nach. Wahlweise ganzes Segment, nur Doppel oder nur Triple.</p></div>
+      <div class="game"><div class="num">02</div><h3>Bob's 27</h3><span class="tag">Doppel</span><p>Start mit 27 Punkten, D1 bis Bull. Treffer bringen Punkte, eine leere Runde kostet welche.</p></div>
+      <div class="game"><div class="num">03</div><h3>Shanghai</h3><span class="tag">Treffsicherheit</span><p>Pro Runde eine Zahl. Single, Doppel und Triple in einer Aufnahme ergeben einen Shanghai.</p></div>
+      <div class="game"><div class="num">04</div><h3>Scoring</h3><span class="tag">Punkten</span><p>99 oder 30 Darts auf die T20. Gesamtpunkte, Schnitt und 100+ / 140+ / 180.</p></div>
+      <div class="game"><div class="num">05</div><h3>121 Checkout</h3><span class="tag">Finishen</span><p>121 mit 9 Darts auschecken. Geschafft: Das Ziel steigt um eins.</p></div>
+      <div class="game"><div class="num">06</div><h3>Catch 40</h3><span class="tag">Finishen</span><p>Alle Finishes von 61 bis 100 mit je 6 Darts. Je schneller, desto mehr Punkte.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="head">
+      <span class="eyebrow">Download</span>
+      <h2>Holen und loswerfen.</h2>
+      <p class="lead">Kostenlos und ohne Anmeldung. Deine Spieler und Statistiken bleiben auf deinem Gerät.</p>
+    </div>
+    <div class="downloads">
+      <div class="dl best">
+        <span class="badge">Empfohlen</span>
+        <h3>Android</h3>
+        <p>Für fast alle aktuellen Handys und Tablets (arm64, ca. 31 MB).</p>
+        <a class="btn primary" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-arm64.apk">dartcounter-arm64.apk</a>
+      </div>
+      <div class="dl">
+        <h3>Android universell</h3>
+        <p>Läuft auf jedem Android-Gerät, auch älteren (ca. 89 MB).</p>
+        <a class="btn" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter.apk">dartcounter.apk</a>
+      </div>
+      <div class="dl">
+        <h3>Windows</h3>
+        <p>Zip entpacken und <code>dartcounter.exe</code> starten (ca. 22 MB, 64 Bit).</p>
+        <a class="btn" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-windows-0.1.zip">dartcounter-windows-0.1.zip</a>
+      </div>
+    </div>
+    <p class="note">Android fragt beim ersten Mal, ob du Apps aus dieser Quelle installieren möchtest. Das ist normal, weil die App nicht aus dem Play Store kommt.</p>
+  </div>
+</section>
+<hr class="rule">
+
+<section id="feedback" class="feedback">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Feedback</span>
+      <h2 style="margin:14px 0">Was fehlt dir noch?</h2>
+      <p class="lead">Fehler gefunden, eine Idee für ein Trainingsspiel oder einfach Lob? Schreib es hier rein. Jede Nachricht landet direkt als Eintrag in der Aufgabenliste des Projekts.</p>
+      <div class="steps">
+        <div class="step"><b>1</b><span>Du schreibst, was dir auffällt.</span></div>
+        <div class="step"><b>2</b><span>Es wird automatisch ein <a href="https://github.com/ToyYoda/dartcounter/issues">GitHub-Issue</a> daraus.</span></div>
+        <div class="step"><b>3</b><span>Dort siehst du, wann es umgesetzt ist.</span></div>
+      </div>
+    </div>
+    <form id="form" novalidate>
+      <div>
+        <div class="types" role="radiogroup" aria-label="Art des Feedbacks">
+          <input type="radio" name="type" id="t-idee" value="idee" checked><label for="t-idee">Idee</label>
+          <input type="radio" name="type" id="t-bug" value="bug"><label for="t-bug">Fehler</label>
+          <input type="radio" name="type" id="t-frage" value="frage"><label for="t-frage">Frage</label>
+          <input type="radio" name="type" id="t-lob" value="lob"><label for="t-lob">Lob</label>
+        </div>
+      </div>
+      <label>Betreff
+        <input name="title" maxlength="100" placeholder="z. B. Halve-It als Trainingsspiel">
+      </label>
+      <label>Deine Nachricht
+        <textarea name="message" maxlength="4000" required placeholder="Was ist passiert oder was wünschst du dir?"></textarea>
+      </label>
+      <div class="row">
+        <label>Gerät
+          <select name="platform">
+            <option value="">bitte wählen</option>
+            <option>Android</option><option>Windows</option><option>Beides</option><option>Sonstiges</option>
+          </select>
+        </label>
+        <label>Name (optional)
+          <input name="name" maxlength="60" autocomplete="nickname">
+        </label>
+      </div>
+      <div class="hp" aria-hidden="true"><label>Webseite <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn primary" type="submit" id="send" style="justify-content:center">Feedback senden</button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <p class="privacy">Dein Feedback wird als öffentlich sichtbares GitHub-Issue gespeichert. Bitte keine E-Mail-Adresse oder andere privaten Daten eintragen. Gespeichert werden nur die Angaben aus diesem Formular.</p>
+    </form>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Dart Counter · kostenlos und quelloffen</span>
+    <span><a href="https://github.com/ToyYoda/dartcounter">GitHub</a> · <a href="https://github.com/ToyYoda/dartcounter/issues">Issues</a> · Schriften: Fraunces, Inter (SIL OFL)</span>
+  </div>
+</footer>
+
+<script>
+// Dartscheibe als SVG zeichnen (Maße in mm, Doppel-Außenkante = 170).
+(function () {
+  const order = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  const c = { black: '#111111', cream: '#EDE6D6', red: '#B3261E', green: '#1E7A46', wire: 'rgba(163,156,140,.6)', gold: '#C9A24A' };
+  const svg = document.getElementById('board');
+  const ns = 'http://www.w3.org/2000/svg';
+  const add = (tag, attrs, parent = svg) => {
+    const el = document.createElementNS(ns, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    parent.appendChild(el);
+    return el;
+  };
+  const seg = Math.PI * 2 / 20;
+  const pt = (r, a) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
+  const wedge = (rOut, rIn, start) =>
+    `M${pt(rOut, start)} A${rOut} ${rOut} 0 0 1 ${pt(rOut, start + seg)} L${pt(rIn, start + seg)} A${rIn} ${rIn} 0 0 0 ${pt(rIn, start)}Z`;
+
+  add('circle', { r: 198, fill: '#0C0C0C', stroke: '#4A463D', 'stroke-width': 2 });
+  const target = { n: 20, ring: 'triple' };
+  for (let i = 0; i < 20; i++) {
+    const start = -Math.PI / 2 - seg / 2 + i * seg;
+    const dark = i % 2 === 0;
+    const single = dark ? c.black : c.cream, ring = dark ? c.red : c.green;
+    add('path', { d: wedge(170, 162, start), fill: ring });
+    add('path', { d: wedge(162, 107, start), fill: single });
+    add('path', { d: wedge(107, 99, start), fill: ring });
+    add('path', { d: wedge(99, 15.9, start), fill: single });
+    const a = -Math.PI / 2 + i * seg;
+    const t = add('text', {
+      x: (184 * Math.cos(a)).toFixed(1), y: (184 * Math.sin(a)).toFixed(1),
+      fill: order[i] === target.n ? c.gold : '#A39C8C', 'font-family': 'Inter, sans-serif', 'font-weight': 600, 'font-size': 17,
+      'text-anchor': 'middle', 'dominant-baseline': 'central',
+      transform: `rotate(${(a * 180 / Math.PI + 90).toFixed(1)} ${(184 * Math.cos(a)).toFixed(1)} ${(184 * Math.sin(a)).toFixed(1)})`,
+    });
+    t.textContent = order[i];
+  }
+  add('circle', { r: 15.9, fill: c.green });
+  add('circle', { r: 6.35, fill: c.red });
+  for (const r of [170, 162, 107, 99, 15.9, 6.35]) add('circle', { r, fill: 'none', stroke: c.wire, 'stroke-width': .8 });
+  for (let i = 0; i < 20; i++) {
+    const a = -Math.PI / 2 - seg / 2 + i * seg;
+    add('line', { x1: 15.9 * Math.cos(a), y1: 15.9 * Math.sin(a), x2: 170 * Math.cos(a), y2: 170 * Math.sin(a), stroke: c.wire, 'stroke-width': .8 });
+  }
+  // Ziel T20 golden hervorheben
+  const s = -Math.PI / 2 - seg / 2;
+  const glow = add('path', { d: wedge(107, 99, s), fill: c.gold, opacity: .95 });
+  add('animate', { attributeName: 'opacity', values: '.95;.45;.95', dur: '2.4s', repeatCount: 'indefinite' }, glow);
+  // Drei Darts als Treffermarken
+  for (const [r, off] of [[103, -.04], [104, .05], [102, .01]]) {
+    const a = -Math.PI / 2 + off;
+    add('circle', { cx: r * Math.cos(a), cy: r * Math.sin(a), r: 3.2, fill: '#111', stroke: c.cream, 'stroke-width': 1.4 });
+  }
+})();
+
+// Feedback-Formular
+(function () {
+  const ENDPOINT = 'https://dartcounter-signal.dancecalendar.workers.dev/feedback';
+  const form = document.getElementById('form');
+  const status = document.getElementById('status');
+  const send = document.getElementById('send');
+  const opened = Date.now();
+  const show = (text, cls) => { status.textContent = text; status.className = 'status ' + (cls || ''); };
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    if ((data.message || '').trim().length < 10) {
+      show('Bitte schreib etwas mehr (mindestens 10 Zeichen).', 'err');
+      form.message.focus();
+      return;
+    }
+    data.elapsed = Date.now() - opened;
+    send.disabled = true;
+    show('Wird gesendet …');
+    try {
+      // text/plain vermeidet eine CORS-Vorabfrage.
+      const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(data) });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.ok) {
+        form.reset();
+        const link = out.number ? ` als <a href="https://github.com/ToyYoda/dartcounter/issues/${out.number}">#${out.number}</a>` : '';
+        status.innerHTML = `Danke! Dein Feedback ist${link} eingegangen.`;
+        status.className = 'status ok';
+      } else {
+        show(out.error || 'Das hat nicht geklappt. Bitte später erneut versuchen.', 'err');
+      }
+    } catch (_) {
+      show('Keine Verbindung. Bitte später erneut versuchen.', 'err');
+    } finally {
+      send.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
