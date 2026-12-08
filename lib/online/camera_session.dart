@@ -42,6 +42,7 @@ class CameraSession extends ChangeNotifier {
   final Map<String, RtcLink> _links = {};
   final Set<String> _connected = {};
   bool _closed = false;
+  Future<void> _roomQueue = Future.value();
 
   String get statusText {
     if (error != null) return error!;
@@ -142,7 +143,9 @@ class CameraSession extends ChangeNotifier {
     room = SignalSocket(
       uri: Uri.parse('$signalingUrl/room2/$code'
           '?peer=$_peerId&role=cam&owner=$owner'),
-      onMessage: _onRoom,
+      onMessage: (msg) {
+        _roomQueue = _roomQueue.then((_) => _onRoom(msg));
+      },
       onConnection: (connected) {
         if (!connected && _room == room) _leaveRoom();
       },
@@ -176,32 +179,42 @@ class CameraSession extends ChangeNotifier {
     }
   }
 
-  void _onRoom(Map<String, dynamic> msg) {
+  Future<void> _onRoom(Map<String, dynamic> msg) async {
+    try {
+      await _handleRoom(msg);
+    } catch (_) {}
+  }
+
+  Future<void> _handleRoom(Map<String, dynamic> msg) async {
     switch (msg['t']) {
       case 'peers':
         for (final p in msg['peers'] as List? ?? const []) {
-          if (p is Map && p['role'] == 'main') _offerTo(p['peer'] as String);
+          if (p is Map && p['role'] == 'main') {
+            await _offerTo(p['peer'] as String);
+          }
         }
         break;
       case 'peer-joined':
         final p = msg['peer'];
-        if (p is Map && p['role'] == 'main') _offerTo(p['peer'] as String);
+        if (p is Map && p['role'] == 'main') {
+          await _offerTo(p['peer'] as String);
+        }
         break;
       case 'peer-left':
         final peer = msg['peer'] as String?;
         if (peer == null) break;
         if (peer == _owner) {
           // Das eigene Hauptgerät hat das Spiel verlassen.
-          _leaveRoom();
+          await _leaveRoom();
         } else {
-          _drop(peer);
+          await _drop(peer);
         }
         break;
       case 'answer':
-        _links[msg['from']]?.setRemote(msg).catchError((_) {});
+        await _links[msg['from']]?.setRemote(msg);
         break;
       case 'ice':
-        _links[msg['from']]?.addIce(msg).catchError((_) {});
+        await _links[msg['from']]?.addIce(msg);
         break;
     }
   }
