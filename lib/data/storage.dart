@@ -13,6 +13,7 @@ import '../platform/json_store.dart';
 ///   matches/<id>.json     – ein Dokument pro beendetem Spiel
 ///   custom_modes.json     – gespeicherte eigene Spielmodi (KI)
 ///   pairing.json          – Kopplung mit Kamera- bzw. Hauptgerät
+///   device.json           – anonyme Geräte-ID für öffentliche Modi
 class Storage {
   final JsonStore store;
 
@@ -22,6 +23,7 @@ class Storage {
   static const _current = 'current_match.json';
   static const _custom = 'custom_modes.json';
   static const _pairing = 'pairing.json';
+  static const _device = 'device.json';
 
   Future<void> init() => store.init();
 
@@ -95,6 +97,12 @@ class Storage {
   Future<void> saveCustomModes(List<SavedCustomMode> modes) =>
       _writeAtomic(_custom, modes.map((m) => m.toJson()).toList());
 
+  Future<DeviceIdentity?> loadDevice() async =>
+      DeviceIdentity.fromJson(await _read(_device));
+
+  Future<void> saveDevice(DeviceIdentity device) =>
+      _writeAtomic(_device, device.toJson());
+
   Future<DevicePairing?> loadPairing() async =>
       DevicePairing.fromJson(await _read(_pairing));
 
@@ -116,18 +124,51 @@ class SavedCustomMode {
   final CustomRules rules;
   final DateTime createdAt;
 
+  /// Eigene Schlagworte (z. B. „Party“, „Training“); werden beim
+  /// Veröffentlichen mitgeschickt.
+  final List<String> tags;
+
+  /// ID im öffentlichen Katalog, wenn dieses Gerät den Modus
+  /// veröffentlicht hat.
+  final String? publicId;
+
+  /// ID im öffentlichen Katalog, wenn der Modus von dort übernommen wurde.
+  final String? sourceId;
+
   const SavedCustomMode({
     required this.id,
     required this.prompt,
     required this.rules,
     required this.createdAt,
+    this.tags = const [],
+    this.publicId,
+    this.sourceId,
   });
+
+  SavedCustomMode copyWith({
+    String? prompt,
+    CustomRules? rules,
+    List<String>? tags,
+    String? Function()? publicId,
+  }) =>
+      SavedCustomMode(
+        id: id,
+        prompt: prompt ?? this.prompt,
+        rules: rules ?? this.rules,
+        createdAt: createdAt,
+        tags: tags ?? this.tags,
+        publicId: publicId != null ? publicId() : this.publicId,
+        sourceId: sourceId,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'prompt': prompt,
         'rules': rules.toJson(),
         'createdAt': createdAt.toIso8601String(),
+        if (tags.isNotEmpty) 'tags': tags,
+        if (publicId != null) 'publicId': publicId,
+        if (sourceId != null) 'sourceId': sourceId,
       };
 
   factory SavedCustomMode.fromJson(Map<String, dynamic> json) =>
@@ -138,5 +179,48 @@ class SavedCustomMode {
             Map<String, dynamic>.from(json['rules'] as Map)),
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
             DateTime.now(),
+        tags: json['tags'] is List
+            ? cleanTags([for (final t in json['tags'] as List) t.toString()])
+            : const [],
+        publicId: json['publicId'] as String?,
+        sourceId: json['sourceId'] as String?,
       );
+}
+
+/// Höchstens so viele Tags je Modus, je höchstens [maxTagLength] Zeichen.
+const int maxTags = 8;
+const int maxTagLength = 24;
+
+/// Bereinigt Tags: ohne #, ohne Leerzeichen am Rand, ohne Doppelte
+/// (Groß-/Kleinschreibung egal), höchstens [maxTags].
+List<String> cleanTags(Iterable<String> tags) {
+  final seen = <String>{};
+  final result = <String>[];
+  for (final raw in tags) {
+    var tag = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (tag.startsWith('#')) tag = tag.substring(1).trim();
+    if (tag.length > maxTagLength) tag = tag.substring(0, maxTagLength).trim();
+    if (tag.isEmpty || !seen.add(tag.toLowerCase())) continue;
+    result.add(tag);
+    if (result.length >= maxTags) break;
+  }
+  return result;
+}
+
+/// Anonyme Kennung dieses Geräts für den öffentlichen Katalog
+/// (eine Stimme pro Gerät) und der Name, unter dem veröffentlicht wird.
+class DeviceIdentity {
+  final String id;
+  final String author;
+
+  const DeviceIdentity(this.id, this.author);
+
+  Map<String, dynamic> toJson() => {'id': id, 'author': author};
+
+  static DeviceIdentity? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'];
+    if (id is! String || !RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) return null;
+    return DeviceIdentity(id, json['author'] as String? ?? '');
+  }
 }

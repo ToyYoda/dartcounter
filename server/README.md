@@ -26,3 +26,7 @@ Spiele bei weitem. Der Server leitet nur den Verbindungsaufbau weiter.
 - `/pair/<ID>?role=main|cam` – Kopplungskanal zwischen Hauptgerät und gekoppeltem
   Kamera-Gerät (dauerhaft, gleiche ID auf beiden Geräten gespeichert).
 - `POST /ai/mode`, `POST /feedback` – siehe `src/ai.js`, `src/feedback.js`.
+- `/modes…` – öffentlicher Katalog eigener Spielmodi (veröffentlichen, bewerten,
+  melden), siehe `src/catalog.js`. Optional: `npx wrangler secret put ADMIN_TOKEN`,
+  dann kann mit `POST /modes/<ID>/delete {"admin": "<Token>"}` jeder Modus
+  entfernt werden.

@@ -39,6 +39,11 @@ class AppState extends ChangeNotifier {
   DevicePairing? _pairing;
   DevicePairing? get pairing => _pairing;
 
+  /// Anonyme Geräte-ID und Autorenname für öffentliche Modi.
+  DeviceIdentity _device = DeviceIdentity(newId(), '');
+  String get deviceId => _device.id;
+  String get authorName => _device.author;
+
   /// Schreibvorgänge nacheinander ausführen.
   Future<void> _writeQueue = Future.value();
 
@@ -75,6 +80,13 @@ class AppState extends ChangeNotifier {
     _matches = await storage.loadMatches();
     _customModes = await storage.loadCustomModes();
     _pairing = await storage.loadPairing();
+    final device = await storage.loadDevice();
+    if (device != null) {
+      _device = device;
+    } else {
+      final d = _device;
+      _persist(() => storage.saveDevice(d));
+    }
     await training.load();
     _current = await storage.loadCurrentMatch();
     if (_current != null) {
@@ -137,9 +149,14 @@ class AppState extends ChangeNotifier {
 
   // ---------- Eigene Modi ----------
 
-  SavedCustomMode saveCustomMode(CustomRules rules, String prompt) {
+  SavedCustomMode saveCustomMode(CustomRules rules, String prompt,
+      {List<String> tags = const []}) {
     final mode = SavedCustomMode(
-        id: newId(), prompt: prompt, rules: rules, createdAt: DateTime.now());
+        id: newId(),
+        prompt: prompt,
+        rules: rules,
+        createdAt: DateTime.now(),
+        tags: cleanTags(tags));
     _customModes = [..._customModes, mode];
     _persist(() => storage.saveCustomModes(_customModes));
     notifyListeners();
@@ -150,11 +167,7 @@ class AppState extends ChangeNotifier {
   void updateCustomMode(String id, CustomRules rules, String prompt) {
     _customModes = [
       for (final m in _customModes)
-        if (m.id == id)
-          SavedCustomMode(
-              id: m.id, prompt: prompt, rules: rules, createdAt: m.createdAt)
-        else
-          m
+        if (m.id == id) m.copyWith(prompt: prompt, rules: rules) else m
     ];
     _persist(() => storage.saveCustomModes(_customModes));
     notifyListeners();
@@ -176,17 +189,73 @@ class AppState extends ChangeNotifier {
     _customModes = [
       for (final m in _customModes)
         if (m.id == id)
-          SavedCustomMode(
-            id: m.id,
-            prompt: m.prompt,
-            createdAt: m.createdAt,
-            rules: CustomRules.fromJson(
-                {...m.rules.toJson(), 'name': name.trim()}),
-          )
+          m.copyWith(
+              rules: CustomRules.fromJson(
+                  {...m.rules.toJson(), 'name': name.trim()}))
         else
           m
     ];
     _persist(() => storage.saveCustomModes(_customModes));
+    notifyListeners();
+  }
+
+  void setCustomModeTags(String id, List<String> tags) =>
+      _changeCustomMode(id, (m) => m.copyWith(tags: cleanTags(tags)));
+
+  /// Merkt sich die Katalog-ID nach dem Veröffentlichen (null: zurückgezogen).
+  void setCustomModePublicId(String id, String? publicId) =>
+      _changeCustomMode(id, (m) => m.copyWith(publicId: () => publicId));
+
+  void _changeCustomMode(
+      String id, SavedCustomMode Function(SavedCustomMode) change) {
+    _customModes = [
+      for (final m in _customModes) m.id == id ? change(m) : m
+    ];
+    _persist(() => storage.saveCustomModes(_customModes));
+    notifyListeners();
+  }
+
+  /// Übernimmt einen Modus aus dem öffentlichen Katalog in die eigenen
+  /// Modi. War er schon übernommen, wird er aktualisiert.
+  SavedCustomMode importPublicMode({
+    required String publicId,
+    required CustomRules rules,
+    required String prompt,
+    required List<String> tags,
+  }) {
+    for (final m in _customModes) {
+      if (m.sourceId == publicId || m.publicId == publicId) {
+        final updated = m.copyWith(rules: rules, prompt: prompt, tags: tags);
+        _changeCustomMode(m.id, (_) => updated);
+        return updated;
+      }
+    }
+    final mode = SavedCustomMode(
+      id: newId(),
+      prompt: prompt,
+      rules: rules,
+      createdAt: DateTime.now(),
+      tags: cleanTags(tags),
+      sourceId: publicId,
+    );
+    _customModes = [..._customModes, mode];
+    _persist(() => storage.saveCustomModes(_customModes));
+    notifyListeners();
+    return mode;
+  }
+
+  /// Der eigene Modus zu einer Katalog-ID (veröffentlicht oder übernommen).
+  SavedCustomMode? customModeForPublic(String publicId) {
+    for (final m in _customModes) {
+      if (m.sourceId == publicId || m.publicId == publicId) return m;
+    }
+    return null;
+  }
+
+  void setAuthorName(String name) {
+    _device = DeviceIdentity(_device.id, name.trim());
+    final d = _device;
+    _persist(() => storage.saveDevice(d));
     notifyListeners();
   }
 

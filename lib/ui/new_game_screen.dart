@@ -5,6 +5,8 @@ import '../domain/game_config.dart';
 import 'app_scope.dart';
 import 'custom_mode_screen.dart';
 import 'game_screen.dart';
+import 'mode_sharing.dart';
+import 'public_modes_screen.dart';
 import 'players_screen.dart';
 
 class NewGameScreen extends StatefulWidget {
@@ -292,12 +294,33 @@ class _NewGameScreenState extends State<NewGameScreen> {
             builder: (_) => CustomModeScreen(
                 initialRules: m.rules,
                 initialPrompt: m.prompt,
+                initialTags: m.tags,
                 savedId: m.id)));
     if (result == null || !mounted) return;
     setState(() {
       _customRules = result.rules;
       _customId = result.savedId;
     });
+  }
+
+  Future<void> _browsePublic() async {
+    final id = await Navigator.of(context).push<String>(MaterialPageRoute(
+        builder: (_) => const PublicModesScreen(pick: true)));
+    if (id == null || !mounted) return;
+    final m = AppScope.read(context).customModes.where((m) => m.id == id);
+    if (m.isEmpty) return;
+    setState(() {
+      _customId = id;
+      _customRules = m.first.rules;
+    });
+  }
+
+  Future<void> _editTags(String id) async {
+    final state = AppScope.read(context);
+    final m = state.customModes.firstWhere((m) => m.id == id);
+    final tags = await showTagEditor(context, m.tags);
+    if (tags == null || !mounted) return;
+    state.setCustomModeTags(id, tags);
   }
 
   Future<void> _renameCustom(String id, String current) async {
@@ -400,10 +423,37 @@ class _NewGameScreenState extends State<NewGameScreen> {
                 ? Icons.radio_button_checked
                 : Icons.radio_button_unchecked),
             title: Text(m.rules.name),
-            subtitle: m.rules.description.isEmpty
+            subtitle: m.rules.description.isEmpty &&
+                    m.tags.isEmpty &&
+                    m.publicId == null
                 ? null
-                : Text(m.rules.description,
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (m.rules.description.isNotEmpty)
+                        Text(m.rules.description,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                      if (m.tags.isNotEmpty || m.publicId != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              if (m.publicId != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Tooltip(
+                                    message: 'Veröffentlicht',
+                                    child: Icon(Icons.public,
+                                        size: 16,
+                                        color: theme.colorScheme.primary),
+                                  ),
+                                ),
+                              Expanded(child: TagChips(tags: m.tags)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
             onTap: () => setState(() {
               _customId = m.id;
               _customRules = m.rules;
@@ -417,15 +467,34 @@ class _NewGameScreenState extends State<NewGameScreen> {
                     _editCustom(m.id);
                   case 'rename':
                     _renameCustom(m.id, m.rules.name);
+                  case 'tags':
+                    _editTags(m.id);
+                  case 'publish':
+                    publishCustomMode(context, m.id);
+                  case 'unpublish':
+                    unpublishCustomMode(context, m.publicId!, m.rules.name,
+                        localId: m.id);
                   case 'delete':
                     _deleteCustom(m.id, m.rules.name);
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'rules', child: Text('Regeln ansehen')),
-                PopupMenuItem(value: 'edit', child: Text('Regeln ändern')),
-                PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
-                PopupMenuItem(value: 'delete', child: Text('Löschen')),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                    value: 'rules', child: Text('Regeln ansehen')),
+                const PopupMenuItem(value: 'edit', child: Text('Regeln ändern')),
+                const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+                const PopupMenuItem(
+                    value: 'tags', child: Text('Tags bearbeiten')),
+                PopupMenuItem(
+                    value: 'publish',
+                    child: Text(m.publicId == null
+                        ? 'Veröffentlichen'
+                        : 'Veröffentlichung aktualisieren')),
+                if (m.publicId != null)
+                  const PopupMenuItem(
+                      value: 'unpublish',
+                      child: Text('Veröffentlichung zurückziehen')),
+                const PopupMenuItem(value: 'delete', child: Text('Löschen')),
               ],
             ),
           ),
@@ -436,6 +505,15 @@ class _NewGameScreenState extends State<NewGameScreen> {
           label: const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Text('Neuen Modus beschreiben'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _browsePublic,
+          icon: const Icon(Icons.public),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('Öffentliche Modi entdecken'),
           ),
         ),
         const SizedBox(height: 8),

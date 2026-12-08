@@ -18,6 +18,15 @@ class_name = "Quota"
 tag = "v2"
 new_sqlite_classes = ["Quota"]
 
+# Öffentlicher Katalog eigener Spielmodi (SQLite im Durable Object).
+[[durable_objects.bindings]]
+name = "CATALOG"
+class_name = "Catalog"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Catalog"]
+
 # Cloudflare Workers AI (Gratis-Kontingent 10.000 Neurons pro Tag)
 [ai]
 binding = "AI"
