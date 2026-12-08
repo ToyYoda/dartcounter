@@ -11,6 +11,7 @@ import '../domain/match_engine.dart';
 import '../domain/match.dart';
 import '../domain/player.dart';
 import '../domain/statistics.dart';
+import '../training/training_controller.dart';
 import 'storage.dart';
 
 String newId() {
@@ -35,6 +36,13 @@ class AppState extends ChangeNotifier {
 
   /// Schreibvorgänge nacheinander ausführen.
   Future<void> _writeQueue = Future.value();
+
+  /// Trainingsbereich (Solo-Trainingsspiele).
+  late final TrainingController training = TrainingController(
+    TrainingStorage(storage.root),
+    onChanged: notifyListeners,
+    newId: newId,
+  );
 
   AppState(this.storage);
 
@@ -61,6 +69,7 @@ class AppState extends ChangeNotifier {
     _players = await storage.loadPlayers();
     _matches = await storage.loadMatches();
     _customModes = await storage.loadCustomModes();
+    await training.load();
     _current = await storage.loadCurrentMatch();
     if (_current != null) {
       try {

@@ -8,6 +8,7 @@ import 'online_screen.dart';
 import 'players_screen.dart';
 import 'stats_screen.dart';
 import 'theme.dart';
+import '../training/training_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -85,6 +86,12 @@ class HomeScreen extends StatelessWidget {
                   primary: true,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const NewGameScreen())),
+                ),
+                _MenuButton(
+                  icon: Icons.track_changes,
+                  label: 'Training',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const TrainingScreen())),
                 ),
                 _MenuButton(
                   icon: Icons.videocam,
