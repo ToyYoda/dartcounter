@@ -4,22 +4,26 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../data/app_state.dart';
 import '../domain/game_config.dart';
 import '../domain/player.dart';
 import 'config.dart';
+import 'pairing.dart';
+import 'rtc_link.dart';
+import 'signal_socket.dart';
 
-/// Eine Online-Partie zwischen zwei Geräten.
+/// Eine Online-Partie zwischen zwei Spielern.
 ///
-/// Ablauf:
-///  1. Beide verbinden sich per WebSocket mit dem Vermittlungsserver
-///     (Raum = 6-stelliger Code).
-///  2. Der Gastgeber schickt ein WebRTC-Angebot, der Gast antwortet.
-///  3. Danach laufen Video/Ton und ein Datenkanal direkt zwischen den
-///     Geräten. Über den Datenkanal werden die Spielereignisse
-///     ausgetauscht (dieselben Ereignisse, die auch gespeichert werden).
+/// Ablauf (Protokoll 2):
+///  1. Jedes Gerät verbindet sich per WebSocket mit dem Raum
+///     /room2/<Code> des Vermittlungsservers und bekommt eine Geräte-ID.
+///  2. Der Gastgeber schickt dem Hauptgerät des Gegners ein WebRTC-Angebot,
+///     der Gast antwortet. Darüber laufen Ton, ggf. Video und ein
+///     Datenkanal für die Spielereignisse.
+///  3. Hat ein Spieler ein gekoppeltes Kamera-Gerät, schickt das Hauptgerät
+///     ihm über den Kopplungskanal den Raumcode. Die Kamera tritt dem Raum
+///     bei und sendet ihr Video direkt an beide Hauptgeräte.
 class OnlineSession extends ChangeNotifier {
   final AppState state;
   final Player me;
@@ -29,32 +33,55 @@ class OnlineSession extends ChangeNotifier {
   /// Nur beim Gastgeber: Einstellungen des Spiels.
   final GameConfig? config;
 
+  /// Gekoppeltes Kamera-Gerät, das das Board filmt (null = eigene Kamera).
+  final DevicePairing? camPairing;
+
   OnlineSession({
     required this.state,
     required this.me,
     required this.isHost,
     required this.code,
     this.config,
+    this.camPairing,
   });
 
+  bool get usesCamDevice => camPairing != null;
+
+  /// Geräte-ID dieses Hauptgeräts im Raum.
+  final String peerId = newPeerId();
+
+  /// Eigenes Board (eigene Kamera oder Bild vom Kamera-Gerät).
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
+
+  /// Board des Gegners.
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
+
+  /// Ton des Gegners, wenn sein Bild von einem Kamera-Gerät kommt.
+  final RTCVideoRenderer remoteAudioRenderer = RTCVideoRenderer();
 
   String status = 'Verbinde …';
   String? error;
   String? cameraError;
   bool gameStarted = false;
   bool hasRemoteVideo = false;
+  bool hasLocalVideo = false;
   bool micOn = true;
   bool camOn = true;
   String? remoteName;
 
-  WebSocketChannel? _ws;
-  RTCPeerConnection? _pc;
+  /// Zustand des gekoppelten Kamera-Geräts (nur mit [camPairing]).
+  String? camStatus;
+
+  SignalSocket? _room;
+  SignalSocket? _pair;
+  String? _opponentPeer;
+  RtcLink? _main;
   RTCDataChannel? _dc;
   MediaStream? _local;
-  final List<RTCIceCandidate> _pendingIce = [];
-  bool _remoteDescriptionSet = false;
+  MediaStream? _opponentMainStream;
+  MediaStream? _opponentCamStream;
+  final Map<String, Map<String, dynamic>> _peers = {};
+  final Map<String, RtcLink> _cams = {};
   bool _closed = false;
 
   static String randomCode() {
@@ -66,77 +93,113 @@ class OnlineSession extends ChangeNotifier {
   Future<void> start() async {
     await localRenderer.initialize();
     await remoteRenderer.initialize();
+    await remoteAudioRenderer.initialize();
 
     try {
       _local = await navigator.mediaDevices.getUserMedia({
         'audio': true,
-        'video': {
-          'facingMode': 'environment',
-          'width': 1280,
-          'height': 720,
-        },
+        'video': usesCamDevice
+            ? false
+            : {
+                'facingMode': 'environment',
+                'width': 1280,
+                'height': 720,
+              },
       });
-      localRenderer.srcObject = _local;
+      if (!usesCamDevice) {
+        localRenderer.srcObject = _local;
+        hasLocalVideo = _local!.getVideoTracks().isNotEmpty;
+      }
     } catch (e) {
-      cameraError = 'Kamera nicht verfügbar – es geht ohne Video weiter.';
+      cameraError = usesCamDevice
+          ? 'Mikrofon nicht verfügbar – es geht ohne Ton weiter.'
+          : 'Kamera nicht verfügbar – es geht ohne Video weiter.';
     }
     notifyListeners();
 
-    try {
-      final ws = WebSocketChannel.connect(Uri.parse('$signalingUrl/room/$code'));
-      await ws.ready.timeout(const Duration(seconds: 10));
-      _ws = ws;
-    } catch (_) {
+    if (usesCamDevice) {
+      camStatus = 'Warte auf das Kamera-Gerät '
+          '(${camPairing!.partnerName}) …';
+      _pair = SignalSocket(
+        uri: camPairing!.channelUri(),
+        reconnect: true,
+        onMessage: _onPairMessage,
+        onConnection: (connected) {
+          if (connected) _sendJoinToCam();
+        },
+      );
+      unawaited(_pair!.connect());
+    }
+
+    final room = SignalSocket(
+      uri: Uri.parse('$signalingUrl/room2/$code'
+          '?peer=$peerId&role=main&owner=$peerId'),
+      onMessage: (msg) => _onSignal(msg),
+      onConnection: (connected) {
+        if (!connected && !_closed) {
+          if (gameStarted) {
+            status = 'Verbindung zum Server getrennt.';
+            notifyListeners();
+          } else {
+            _fail('Verbindung zum Server getrennt.');
+          }
+        }
+      },
+    );
+    if (!await room.connect()) {
       _fail(isHost
           ? 'Server nicht erreichbar. Bitte Internetverbindung prüfen.'
           : 'Raum nicht gefunden, schon voll oder Server nicht erreichbar.');
       return;
     }
-    _ws!.stream.listen(
-      (data) => _onSignal(data),
-      onDone: () {
-        if (!gameStarted && !_closed) {
-          _fail('Verbindung zum Server getrennt.');
-        }
-      },
-      onError: (_) {},
-    );
+    _room = room;
     status = isHost ? 'Warte auf Mitspieler …' : 'Verbinde mit Mitspieler …';
     notifyListeners();
   }
 
-  // ---------------------------------------------------------------- Signale
+  // ---------------------------------------------------------- Kamera-Gerät
 
-  void _signal(Map<String, dynamic> msg) {
-    try {
-      _ws?.sink.add(jsonEncode(msg));
-    } catch (_) {}
+  void _sendJoinToCam() {
+    _pair?.send({'t': 'join', 'code': code, 'owner': peerId});
   }
 
-  Future<void> _createPeerConnection() async {
+  void _onPairMessage(Map<String, dynamic> msg) {
+    switch (msg['t']) {
+      case 'peer-joined':
+      case 'cam-hello':
+        _sendJoinToCam();
+        break;
+      case 'peer-left':
+        camStatus = 'Kamera-Gerät getrennt – warte auf erneute Verbindung …';
+        notifyListeners();
+        break;
+      case 'cam-status':
+        camStatus = msg['text'] as String?;
+        notifyListeners();
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- Signale
+
+  void _signal(Map<String, dynamic> msg) => _room?.send(msg);
+
+  Future<RtcLink> _createMainLink(String peer) async {
     final pc = await createPeerConnection({'iceServers': iceServers});
-    _pc = pc;
+    final link = RtcLink(peer, pc);
+    _main = link;
     final local = _local;
     if (local != null) {
       for (final track in local.getTracks()) {
         await pc.addTrack(track, local);
       }
     }
+    link.forwardIce(_signal);
     pc.onTrack = (event) {
       if (event.streams.isNotEmpty) {
-        remoteRenderer.srcObject = event.streams[0];
-        hasRemoteVideo = event.streams[0].getVideoTracks().isNotEmpty;
-        notifyListeners();
+        _opponentMainStream = event.streams[0];
+        _updateRemote();
       }
-    };
-    pc.onIceCandidate = (c) {
-      if (c.candidate == null) return;
-      _signal({
-        't': 'ice',
-        'candidate': c.candidate,
-        'sdpMid': c.sdpMid,
-        'sdpMLineIndex': c.sdpMLineIndex,
-      });
     };
     pc.onConnectionState = (s) {
       if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
@@ -152,6 +215,23 @@ class OnlineSession extends ChangeNotifier {
       }
     };
     pc.onDataChannel = _setupDataChannel;
+    return link;
+  }
+
+  /// Bild und Ton des Gegners den Anzeigen zuordnen.
+  void _updateRemote() {
+    final cam = _opponentCamStream;
+    if (cam != null) {
+      remoteRenderer.srcObject = cam;
+      remoteAudioRenderer.srcObject = _opponentMainStream;
+      hasRemoteVideo = true;
+    } else {
+      remoteAudioRenderer.srcObject = null;
+      remoteRenderer.srcObject = _opponentMainStream;
+      hasRemoteVideo =
+          _opponentMainStream?.getVideoTracks().isNotEmpty ?? false;
+    }
+    notifyListeners();
   }
 
   void _setupDataChannel(RTCDataChannel channel) {
@@ -167,68 +247,141 @@ class OnlineSession extends ChangeNotifier {
     };
   }
 
-  Future<void> _flushIce() async {
-    final pc = _pc;
-    if (pc == null) return;
-    for (final c in _pendingIce) {
-      await pc.addCandidate(c);
-    }
-    _pendingIce.clear();
+  void _addPeer(Map<String, dynamic> info) {
+    final peer = info['peer'];
+    if (peer is! String || peer == peerId) return;
+    _peers[peer] = info;
+    if (info['role'] == 'main') _opponentFound(peer);
   }
 
-  Future<void> _onSignal(dynamic data) async {
-    if (data is! String) return;
-    final Map<String, dynamic> msg;
-    try {
-      msg = Map<String, dynamic>.from(jsonDecode(data) as Map);
-    } catch (_) {
-      return;
+  Future<void> _opponentFound(String peer) async {
+    if (_opponentPeer != null) return;
+    _opponentPeer = peer;
+    status = 'Mitspieler gefunden, verbinde …';
+    notifyListeners();
+    if (!isHost) return;
+    final link = await _createMainLink(peer);
+    final pc = link.pc;
+    final channel = await pc.createDataChannel(
+        'game', RTCDataChannelInit()..ordered = true);
+    _setupDataChannel(channel);
+    // Ton und Bild des Gegners auch empfangen, wenn hier selbst keine
+    // Kamera bzw. kein Mikrofon sendet.
+    final local = _local;
+    if (local == null || local.getAudioTracks().isEmpty) {
+      await pc.addTransceiver(
+          kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+          init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly));
     }
+    if (local == null || local.getVideoTracks().isEmpty) {
+      await pc.addTransceiver(
+          kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+          init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly));
+    }
+    final offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    _signal({'t': 'offer', 'to': peer, 'sdp': offer.sdp, 'type': offer.type});
+  }
+
+  /// Ein Kamera-Gerät (eigenes oder des Gegners) bietet sein Video an.
+  Future<void> _acceptCamOffer(String peer, Map<String, dynamic> msg) async {
+    await _cams.remove(peer)?.close();
+    final pc = await createPeerConnection({'iceServers': iceServers});
+    final link = RtcLink(peer, pc);
+    _cams[peer] = link;
+    link.forwardIce(_signal);
+    final own = _peers[peer]?['owner'] == peerId;
+    pc.onTrack = (event) {
+      if (event.streams.isEmpty) return;
+      final stream = event.streams[0];
+      if (own) {
+        localRenderer.srcObject = stream;
+        hasLocalVideo = true;
+        notifyListeners();
+      } else {
+        _opponentCamStream = stream;
+        _updateRemote();
+      }
+    };
+    await link.setRemote(msg);
+    final answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    _signal({'t': 'answer', 'to': peer, 'sdp': answer.sdp, 'type': answer.type});
+  }
+
+  Future<void> _camLeft(String peer) async {
+    final link = _cams.remove(peer);
+    if (link == null) return;
+    final own = _peers[peer]?['owner'] == peerId;
+    await link.close();
+    if (own) {
+      localRenderer.srcObject = null;
+      hasLocalVideo = false;
+    } else {
+      _opponentCamStream = null;
+      _updateRemote();
+    }
+    notifyListeners();
+  }
+
+  Future<void> _onSignal(Map<String, dynamic> msg) async {
+    final from = msg['from'] as String?;
     try {
       switch (msg['t']) {
+        case 'peers':
+          for (final p in msg['peers'] as List? ?? const []) {
+            if (p is Map) _addPeer(Map<String, dynamic>.from(p));
+          }
+          break;
         case 'peer-joined':
-          status = 'Mitspieler gefunden, verbinde …';
-          if (isHost && _pc == null) {
-            await _createPeerConnection();
-            final channel = await _pc!.createDataChannel(
-                'game', RTCDataChannelInit()..ordered = true);
-            _setupDataChannel(channel);
-            final offer = await _pc!.createOffer();
-            await _pc!.setLocalDescription(offer);
-            _signal({'t': 'offer', 'sdp': offer.sdp, 'type': offer.type});
-          }
-          break;
-        case 'offer':
-          if (_pc == null) await _createPeerConnection();
-          await _pc!.setRemoteDescription(RTCSessionDescription(
-              msg['sdp'] as String?, msg['type'] as String?));
-          _remoteDescriptionSet = true;
-          await _flushIce();
-          final answer = await _pc!.createAnswer();
-          await _pc!.setLocalDescription(answer);
-          _signal({'t': 'answer', 'sdp': answer.sdp, 'type': answer.type});
-          break;
-        case 'answer':
-          await _pc?.setRemoteDescription(RTCSessionDescription(
-              msg['sdp'] as String?, msg['type'] as String?));
-          _remoteDescriptionSet = true;
-          await _flushIce();
-          break;
-        case 'ice':
-          final c = RTCIceCandidate(msg['candidate'] as String?,
-              msg['sdpMid'] as String?, msg['sdpMLineIndex'] as int?);
-          if (_remoteDescriptionSet && _pc != null) {
-            await _pc!.addCandidate(c);
-          } else {
-            _pendingIce.add(c);
-          }
+          final p = msg['peer'];
+          if (p is Map) _addPeer(Map<String, dynamic>.from(p));
           break;
         case 'peer-left':
-          _fail('Dein Mitspieler hat das Spiel verlassen.');
+          final peer = msg['peer'] as String?;
+          if (peer == null) break;
+          if (peer == _opponentPeer) {
+            _fail('Dein Mitspieler hat das Spiel verlassen.');
+          } else {
+            await _camLeft(peer);
+          }
+          _peers.remove(peer);
+          break;
+        case 'offer':
+          if (from == null) break;
+          if (_peers[from]?['role'] == 'cam') {
+            await _acceptCamOffer(from, msg);
+          } else if (from == _opponentPeer) {
+            final link = _main ?? await _createMainLink(from);
+            await link.setRemote(msg);
+            final answer = await link.pc.createAnswer();
+            await link.pc.setLocalDescription(answer);
+            _signal({
+              't': 'answer',
+              'to': from,
+              'sdp': answer.sdp,
+              'type': answer.type,
+            });
+          }
+          break;
+        case 'answer':
+          if (from != null && from == _opponentPeer) {
+            await _main?.setRemote(msg);
+          }
+          break;
+        case 'ice':
+          if (from == null) break;
+          final link = from == _opponentPeer ? _main : _cams[from];
+          await link?.addIce(msg);
           break;
       }
     } catch (e) {
-      _fail('Verbindungsaufbau fehlgeschlagen: $e');
+      if (from != null && _cams.containsKey(from)) {
+        // Fehler beim Kamera-Gerät: Spiel läuft trotzdem weiter.
+        await _camLeft(from);
+      } else {
+        _fail('Verbindungsaufbau fehlgeschlagen: $e');
+      }
     }
     notifyListeners();
   }
@@ -337,6 +490,11 @@ class OnlineSession extends ChangeNotifier {
 
   void toggleCam() {
     camOn = !camOn;
+    if (usesCamDevice) {
+      _pair?.send({'t': 'cam-cmd', 'cmd': 'video', 'on': camOn});
+      notifyListeners();
+      return;
+    }
     for (final t in _local?.getVideoTracks() ?? <MediaStreamTrack>[]) {
       t.enabled = camOn;
     }
@@ -344,6 +502,10 @@ class OnlineSession extends ChangeNotifier {
   }
 
   Future<void> switchCamera() async {
+    if (usesCamDevice) {
+      _pair?.send({'t': 'cam-cmd', 'cmd': 'switch'});
+      return;
+    }
     final tracks = _local?.getVideoTracks() ?? <MediaStreamTrack>[];
     if (tracks.isEmpty) return;
     try {
@@ -368,12 +530,19 @@ class OnlineSession extends ChangeNotifier {
     try {
       await _dc?.close();
     } catch (_) {}
-    try {
-      await _pc?.close();
-    } catch (_) {}
-    try {
-      await _ws?.sink.close();
-    } catch (_) {}
+    await _main?.close();
+    for (final link in _cams.values) {
+      await link.close();
+    }
+    _cams.clear();
+    await _room?.close();
+    final pair = _pair;
+    if (pair != null) {
+      // Kamera-Gerät verlässt den Raum und wartet auf das nächste Spiel.
+      pair.send({'t': 'leave'});
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await pair.close();
+    }
     for (final t in _local?.getTracks() ?? <MediaStreamTrack>[]) {
       try {
         await t.stop();
@@ -384,7 +553,9 @@ class OnlineSession extends ChangeNotifier {
     } catch (_) {}
     localRenderer.srcObject = null;
     remoteRenderer.srcObject = null;
+    remoteAudioRenderer.srcObject = null;
     await localRenderer.dispose();
     await remoteRenderer.dispose();
+    await remoteAudioRenderer.dispose();
   }
 }

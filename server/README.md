@@ -16,3 +16,13 @@ npx wrangler deploy
 
 Kosten: Die Gratis-Stufe von Workers und Durable Objects reicht für private
 Spiele bei weitem. Der Server leitet nur den Verbindungsaufbau weiter.
+
+## Adressen
+
+- `/room/<CODE>` – Online-Raum, Protokoll 1 (zwei Geräte, ältere App-Versionen).
+- `/room2/<CODE>?peer=<ID>&role=main|cam&owner=<ID>` – Online-Raum ab App-Protokoll 2:
+  bis zu 4 Geräte (je Spieler Hauptgerät + optional Kamera-Gerät). Nachrichten
+  tragen `to`, der Server ergänzt `from` und stellt nur dort zu.
+- `/pair/<ID>?role=main|cam` – Kopplungskanal zwischen Hauptgerät und gekoppeltem
+  Kamera-Gerät (dauerhaft, gleiche ID auf beiden Geräten gespeichert).
+- `POST /ai/mode`, `POST /feedback` – siehe `src/ai.js`, `src/feedback.js`.

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../online/pairing.dart';
 import 'app_scope.dart';
+import 'camera_mode_screen.dart';
 import 'dartboard.dart';
 import 'game_screen.dart';
 import 'new_game_screen.dart';
@@ -17,6 +19,8 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final current = state.currentMatch;
+    final pairing = state.pairing;
+    final isCamera = pairing != null && pairing.role == PairRole.camera;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -80,10 +84,18 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
+                if (isCamera)
+                  _MenuButton(
+                    icon: Icons.videocam,
+                    label: 'Kamera für ${pairing!.partnerName}',
+                    primary: true,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => CameraModeScreen(pairing: pairing!))),
+                  ),
                 _MenuButton(
                   icon: Icons.play_arrow,
                   label: 'Neues Spiel',
-                  primary: true,
+                  primary: !isCamera,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const NewGameScreen())),
                 ),
