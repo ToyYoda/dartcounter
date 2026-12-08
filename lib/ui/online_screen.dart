@@ -7,8 +7,11 @@ import '../domain/game_config.dart';
 import '../domain/player.dart';
 import '../online/config.dart';
 import '../online/online_session.dart';
+import '../online/pairing.dart';
+import 'camera_mode_screen.dart';
 import 'app_scope.dart';
 import 'game_screen.dart';
+import 'pairing_screen.dart';
 import 'players_screen.dart';
 import 'theme.dart';
 
@@ -30,6 +33,15 @@ class _OnlineScreenState extends State<OnlineScreen> {
   late int _legsToWin;
   final _codeController = TextEditingController();
   bool _init = false;
+
+  /// Gekoppeltes Kamera-Gerät für dieses Spiel nutzen.
+  bool _useCamDevice = true;
+
+  DevicePairing? _camPairing(AppState state) {
+    final p = state.pairing;
+    if (p == null || p.role != PairRole.main || !_useCamDevice) return null;
+    return p;
+  }
 
   @override
   void didChangeDependencies() {
@@ -96,17 +108,20 @@ class _OnlineScreenState extends State<OnlineScreen> {
       isHost: true,
       code: OnlineSession.randomCode(),
       config: config,
+      camPairing: _camPairing(state),
     ));
   }
 
   void _join(Player me) {
     final code = _codeController.text.trim().toUpperCase();
     if (code.length < 4) return;
+    final state = AppScope.read(context);
     _open(OnlineSession(
-      state: AppScope.read(context),
+      state: state,
       me: me,
       isHost: false,
       code: code,
+      camPairing: _camPairing(state),
     ));
   }
 
@@ -160,6 +175,12 @@ class _OnlineScreenState extends State<OnlineScreen> {
                       ),
                   ],
                 ),
+              const Divider(height: 40),
+              _CameraSection(
+                pairing: state.pairing,
+                useCamDevice: _useCamDevice,
+                onUseCamDevice: (v) => setState(() => _useCamDevice = v),
+              ),
               const Divider(height: 40),
               Text('Neues Spiel erstellen',
                   style: theme.textTheme.titleMedium),
@@ -286,6 +307,122 @@ class _OnlineScreenState extends State<OnlineScreen> {
   }
 }
 
+/// Kamera-Gerät koppeln, nutzen oder entkoppeln.
+class _CameraSection extends StatelessWidget {
+  final DevicePairing? pairing;
+  final bool useCamDevice;
+  final ValueChanged<bool> onUseCamDevice;
+
+  const _CameraSection({
+    required this.pairing,
+    required this.useCamDevice,
+    required this.onUseCamDevice,
+  });
+
+  Future<void> _unpair(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kopplung aufheben?'),
+        content: const Text('Zum erneuten Nutzen müssen die Geräte neu '
+            'gekoppelt werden.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Abbrechen')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Entkoppeln')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) AppScope.read(context).setPairing(null);
+  }
+
+  void _push(BuildContext context, Widget screen) => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => screen));
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = pairing;
+    final children = <Widget>[
+      Text('Kamera', style: theme.textTheme.titleMedium),
+      const SizedBox(height: 4),
+    ];
+    if (p == null) {
+      children.addAll([
+        Text(
+          'Ein zweites Gerät (z. B. Handy am Board) kann dauerhaft als Kamera '
+          'gekoppelt werden. Eingegeben wird dann auf diesem Gerät.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => _push(context, const PairMainScreen()),
+          icon: const Icon(Icons.qr_code),
+          label: const Text('Handy als Kamera koppeln'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => _push(context, const PairCameraScreen()),
+          icon: const Icon(Icons.videocam),
+          label: const Text('Dieses Gerät als Kamera nutzen'),
+        ),
+      ]);
+    } else if (p.role == PairRole.main) {
+      children.addAll([
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Kamera-Gerät „${p.partnerName}“ nutzen'),
+          subtitle: const Text('Auf dem Kamera-Gerät den Kamera-Modus '
+              'öffnen; es verbindet sich bei jedem Spiel selbst.'),
+          value: useCamDevice,
+          onChanged: onUseCamDevice,
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              onPressed: () => _push(context, const PairMainScreen()),
+              icon: const Icon(Icons.qr_code, size: 18),
+              label: const Text('Neu koppeln'),
+            ),
+            TextButton.icon(
+              onPressed: () => _unpair(context),
+              icon: const Icon(Icons.link_off, size: 18),
+              label: const Text('Entkoppeln'),
+            ),
+          ],
+        ),
+      ]);
+    } else {
+      children.addAll([
+        Text('Dieses Gerät ist als Kamera für „${p.partnerName}“ gekoppelt.',
+            style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: () => _push(context, CameraModeScreen(pairing: p)),
+          icon: const Icon(Icons.videocam),
+          label: const Text('Kamera-Modus starten'),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _unpair(context),
+            icon: const Icon(Icons.link_off, size: 18),
+            label: const Text('Entkoppeln'),
+          ),
+        ),
+      ]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+}
+
 /// Warteraum und danach das Online-Spiel.
 class OnlineRoomScreen extends StatefulWidget {
   final OnlineSession session;
@@ -376,11 +513,18 @@ class _OnlineRoomScreenState extends State<OnlineRoomScreen> {
                       ],
                     ),
                   const SizedBox(height: 24),
+                  if (session.usesCamDevice && session.camStatus != null) ...[
+                    Text(session.camStatus!,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: BoardColors.gold)),
+                    const SizedBox(height: 8),
+                  ],
                   if (session.cameraError != null)
                     Text(session.cameraError!,
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall)
-                  else
+                        style: theme.textTheme.bodySmall),
+                  if (session.hasLocalVideo)
                     AspectRatio(
                       aspectRatio: 16 / 9,
                       child: Container(
@@ -399,7 +543,11 @@ class _OnlineRoomScreenState extends State<OnlineRoomScreen> {
                     ),
                   const SizedBox(height: 8),
                   Text(
-                    'Richte die Kamera so aus, dass dein Board gut zu sehen ist.',
+                    session.usesCamDevice
+                        ? 'Öffne auf dem Kamera-Gerät den Kamera-Modus. Sein '
+                            'Bild erscheint hier, sobald der Gegner da ist.'
+                        : 'Richte die Kamera so aus, dass dein Board gut zu '
+                            'sehen ist.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall,
                   ),

@@ -11,6 +11,7 @@ import '../domain/match_engine.dart';
 import '../domain/match.dart';
 import '../domain/player.dart';
 import '../domain/statistics.dart';
+import '../online/pairing.dart';
 import '../training/training_controller.dart';
 import 'storage.dart';
 
@@ -33,6 +34,10 @@ class AppState extends ChangeNotifier {
 
   /// X01: Eingabe pro Aufnahme statt pro Dart (umschaltbar im Spiel).
   bool perTurnInput = false;
+
+  /// Kopplung mit einem Kamera- oder Hauptgerät (dauerhaft gespeichert).
+  DevicePairing? _pairing;
+  DevicePairing? get pairing => _pairing;
 
   /// Schreibvorgänge nacheinander ausführen.
   Future<void> _writeQueue = Future.value();
@@ -69,6 +74,7 @@ class AppState extends ChangeNotifier {
     _players = await storage.loadPlayers();
     _matches = await storage.loadMatches();
     _customModes = await storage.loadCustomModes();
+    _pairing = await storage.loadPairing();
     await training.load();
     _current = await storage.loadCurrentMatch();
     if (_current != null) {
@@ -88,6 +94,14 @@ class AppState extends ChangeNotifier {
     _writeQueue = _writeQueue.then((_) => action()).catchError((Object e) {
       debugPrint('Speichern fehlgeschlagen: $e');
     });
+  }
+
+  // ---------- Kamera-Kopplung ----------
+
+  void setPairing(DevicePairing? pairing) {
+    _pairing = pairing;
+    _persist(() => storage.savePairing(pairing));
+    notifyListeners();
   }
 
   // ---------- Spieler ----------

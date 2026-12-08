@@ -44,7 +44,7 @@ class OnlineVideoPanel extends StatelessWidget {
                           ),
                         ),
                 ),
-                if (session.cameraError == null)
+                if (session.hasLocalVideo || session.usesCamDevice)
                   Positioned(
                     right: 8,
                     bottom: 8,
@@ -56,18 +56,21 @@ class OnlineVideoPanel extends StatelessWidget {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: session.camOn
+                      child: session.camOn && session.hasLocalVideo
                           ? RTCVideoView(
                               session.localRenderer,
                               mirror: false,
                               objectFit: RTCVideoViewObjectFit
                                   .RTCVideoViewObjectFitCover,
                             )
-                          : const ColoredBox(
+                          : ColoredBox(
                               color: BoardColors.surface,
                               child: Center(
-                                child: Icon(Icons.videocam_off,
-                                    color: BoardColors.creamDim),
+                                child: Tooltip(
+                                  message: session.camStatus ?? 'Kamera aus',
+                                  child: const Icon(Icons.videocam_off,
+                                      color: BoardColors.creamDim),
+                                ),
                               ),
                             ),
                     ),

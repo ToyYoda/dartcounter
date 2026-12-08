@@ -1,6 +1,7 @@
 import '../domain/custom_rules.dart';
 import '../domain/match.dart';
 import '../domain/player.dart';
+import '../online/pairing.dart';
 import '../platform/json_store.dart';
 
 /// Speichert Spieler und Spiele als JSON-Dokumente (Dateien im
@@ -11,6 +12,7 @@ import '../platform/json_store.dart';
 ///   current_match.json    – laufendes Spiel (zum Fortsetzen)
 ///   matches/<id>.json     – ein Dokument pro beendetem Spiel
 ///   custom_modes.json     – gespeicherte eigene Spielmodi (KI)
+///   pairing.json          – Kopplung mit Kamera- bzw. Hauptgerät
 class Storage {
   final JsonStore store;
 
@@ -19,6 +21,7 @@ class Storage {
   static const _players = 'players.json';
   static const _current = 'current_match.json';
   static const _custom = 'custom_modes.json';
+  static const _pairing = 'pairing.json';
 
   Future<void> init() => store.init();
 
@@ -91,6 +94,17 @@ class Storage {
 
   Future<void> saveCustomModes(List<SavedCustomMode> modes) =>
       _writeAtomic(_custom, modes.map((m) => m.toJson()).toList());
+
+  Future<DevicePairing?> loadPairing() async =>
+      DevicePairing.fromJson(await _read(_pairing));
+
+  Future<void> savePairing(DevicePairing? pairing) async {
+    if (pairing == null) {
+      await store.delete(_pairing);
+      return;
+    }
+    await _writeAtomic(_pairing, pairing.toJson());
+  }
 }
 
 /// Ein gespeicherter eigener Spielmodus.
