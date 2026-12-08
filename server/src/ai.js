@@ -193,11 +193,14 @@ export class Quota {
     this.state = state;
   }
 
-  async fetch() {
+  // Optional: ?limit=N für andere Zähler (z. B. Feedback pro Absender).
+  async fetch(request) {
+    const param = Number(new URL(request.url).searchParams.get('limit'));
+    const limit = param > 0 ? param : DAILY_LIMIT;
     const day = new Date().toISOString().slice(0, 10);
     const stored = (await this.state.storage.get('q')) || { day, n: 0 };
     const current = stored.day === day ? stored : { day, n: 0 };
-    if (current.n >= DAILY_LIMIT) {
+    if (current.n >= limit) {
       return Response.json({ ok: false, n: current.n });
     }
     current.n++;

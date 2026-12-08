@@ -9,12 +9,16 @@ const CODE = /^\/room\/([A-Z0-9]{4,8})$/;
 const MAX_MESSAGE = 64 * 1024;
 
 import { handleAiMode } from './ai.js';
+import { handleFeedback } from './feedback.js';
 
 export { Quota } from './ai.js';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/feedback') {
+      return handleFeedback(request, env);
+    }
     if (url.pathname === '/ai/mode') {
       return handleAiMode(request, env);
     }
