@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'config.dart';
+import 'ice.dart';
 import 'pairing.dart';
 import 'rtc_link.dart';
 import 'signal_socket.dart';
@@ -60,6 +61,7 @@ class CameraSession extends ChangeNotifier {
   }
 
   Future<void> start() async {
+    unawaited(loadIceServers());
     await preview.initialize();
     try {
       _stream = await navigator.mediaDevices.getUserMedia({
@@ -225,7 +227,7 @@ class CameraSession extends ChangeNotifier {
     if (room == null || stream == null) return;
     await _drop(peer);
     try {
-      final pc = await createPeerConnection({'iceServers': iceServers});
+      final pc = await createPeerConnection({'iceServers': await loadIceServers()});
       final link = RtcLink(peer, pc);
       _links[peer] = link;
       link.forwardIce(room.send);
