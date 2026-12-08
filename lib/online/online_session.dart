@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../data/app_state.dart';
 import '../domain/game_config.dart';
@@ -49,7 +49,7 @@ class OnlineSession extends ChangeNotifier {
   bool camOn = true;
   String? remoteName;
 
-  WebSocket? _ws;
+  WebSocketChannel? _ws;
   RTCPeerConnection? _pc;
   RTCDataChannel? _dc;
   MediaStream? _local;
@@ -83,15 +83,16 @@ class OnlineSession extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _ws = await WebSocket.connect('$signalingUrl/room/$code')
-          .timeout(const Duration(seconds: 10));
+      final ws = WebSocketChannel.connect(Uri.parse('$signalingUrl/room/$code'));
+      await ws.ready.timeout(const Duration(seconds: 10));
+      _ws = ws;
     } catch (_) {
       _fail(isHost
           ? 'Server nicht erreichbar. Bitte Internetverbindung prüfen.'
           : 'Raum nicht gefunden, schon voll oder Server nicht erreichbar.');
       return;
     }
-    _ws!.listen(
+    _ws!.stream.listen(
       (data) => _onSignal(data),
       onDone: () {
         if (!gameStarted && !_closed) {
@@ -108,7 +109,7 @@ class OnlineSession extends ChangeNotifier {
 
   void _signal(Map<String, dynamic> msg) {
     try {
-      _ws?.add(jsonEncode(msg));
+      _ws?.sink.add(jsonEncode(msg));
     } catch (_) {}
   }
 
@@ -371,7 +372,7 @@ class OnlineSession extends ChangeNotifier {
       await _pc?.close();
     } catch (_) {}
     try {
-      await _ws?.close();
+      await _ws?.sink.close();
     } catch (_) {}
     for (final t in _local?.getTracks() ?? <MediaStreamTrack>[]) {
       try {
