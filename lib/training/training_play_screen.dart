@@ -6,6 +6,7 @@ import '../ui/theme.dart';
 import 'training_engine.dart';
 import 'training_game.dart';
 import 'training_pad.dart';
+import '../ui/responsive.dart';
 
 /// Spielt eine laufende Trainingseinheit.
 class TrainingPlayScreen extends StatelessWidget {
@@ -64,6 +65,7 @@ class TrainingPlayScreen extends StatelessWidget {
       },
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: MediaQuery.sizeOf(context).height < 500 ? 48 : null,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -94,18 +96,32 @@ class TrainingPlayScreen extends StatelessWidget {
         ),
         body: SafeArea(
           child: LayoutBuilder(builder: (context, constraints) {
-            if (constraints.maxWidth >= 900) {
+            Widget sized(Widget child, {required double share}) =>
+                engine.isFinished
+                    ? child
+                    : PadSize.fit(
+                        width: constraints.maxWidth,
+                        height: constraints.maxHeight,
+                        rows: 6,
+                        share: share,
+                        child: child,
+                      );
+            if (constraints.sideBySide) {
+              final wide = constraints.maxWidth >= 900;
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(flex: 3, child: SingleChildScrollView(child: board)),
+                  Expanded(
+                      flex: wide ? 3 : 5,
+                      child: SingleChildScrollView(child: board)),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    flex: 2,
+                    flex: wide ? 2 : 4,
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 560),
-                        child: SingleChildScrollView(child: input),
+                        child: SingleChildScrollView(
+                            child: sized(input, share: 1)),
                       ),
                     ),
                   ),
@@ -116,7 +132,12 @@ class TrainingPlayScreen extends StatelessWidget {
               children: [
                 Expanded(child: SingleChildScrollView(child: board)),
                 const Divider(height: 1),
-                input,
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: sized(input, share: 0.58),
+                  ),
+                ),
               ],
             );
           }),

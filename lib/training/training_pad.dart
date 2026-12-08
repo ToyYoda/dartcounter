@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/dart_throw.dart';
+import '../ui/responsive.dart';
 import '../ui/theme.dart';
 
 /// Eingabe pro Dart für das Training (Double/Triple, 1–20, Bull, Miss).
@@ -108,6 +109,7 @@ class _Key extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = PadSize.of(context);
     final bg = highlighted
         ? (color ?? BoardColors.green)
         : (fill ?? BoardColors.surface);
@@ -117,7 +119,7 @@ class _Key extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(3),
         child: SizedBox(
-          height: 52,
+          height: size.keyHeight,
           child: TextButton(
             onPressed: onTap,
             style: TextButton.styleFrom(
@@ -134,8 +136,8 @@ class _Key extends StatelessWidget {
               ),
             ),
             child: Text(label,
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    fontSize: size.fontSize, fontWeight: FontWeight.w700)),
           ),
         ),
       ),
