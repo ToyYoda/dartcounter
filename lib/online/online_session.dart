@@ -9,6 +9,7 @@ import '../data/app_state.dart';
 import '../domain/game_config.dart';
 import '../domain/player.dart';
 import 'config.dart';
+import 'ice.dart';
 import 'pairing.dart';
 import 'rtc_link.dart';
 import 'signal_socket.dart';
@@ -92,6 +93,7 @@ class OnlineSession extends ChangeNotifier {
   }
 
   Future<void> start() async {
+    unawaited(loadIceServers());
     await localRenderer.initialize();
     await remoteRenderer.initialize();
     await remoteAudioRenderer.initialize();
@@ -190,7 +192,7 @@ class OnlineSession extends ChangeNotifier {
   void _signal(Map<String, dynamic> msg) => _room?.send(msg);
 
   Future<RtcLink> _createMainLink(String peer) async {
-    final pc = await createPeerConnection({'iceServers': iceServers});
+    final pc = await createPeerConnection({'iceServers': await loadIceServers()});
     final link = RtcLink(peer, pc);
     _main = link;
     final local = _local;
@@ -291,7 +293,7 @@ class OnlineSession extends ChangeNotifier {
   /// Ein Kamera-Gerät (eigenes oder des Gegners) bietet sein Video an.
   Future<void> _acceptCamOffer(String peer, Map<String, dynamic> msg) async {
     await _cams.remove(peer)?.close();
-    final pc = await createPeerConnection({'iceServers': iceServers});
+    final pc = await createPeerConnection({'iceServers': await loadIceServers()});
     final link = RtcLink(peer, pc);
     _cams[peer] = link;
     link.forwardIce(_signal);

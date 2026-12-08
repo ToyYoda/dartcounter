@@ -16,6 +16,7 @@ const MAX_PEERS_V2 = 4;
 
 import { handleAiMode } from './ai.js';
 import { handleFeedback } from './feedback.js';
+import { handleIce } from './ice.js';
 
 export { Quota } from './ai.js';
 
@@ -24,6 +25,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/feedback') {
       return handleFeedback(request, env);
+    }
+    if (url.pathname === '/ice') {
+      return handleIce(request, env);
     }
     if (url.pathname === '/ai/mode') {
       return handleAiMode(request, env);

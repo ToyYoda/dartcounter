@@ -545,7 +545,7 @@ class _OnlineRoomScreenState extends State<OnlineRoomScreen> {
                   Text(
                     session.usesCamDevice
                         ? 'Öffne auf dem Kamera-Gerät den Kamera-Modus. Sein '
-                            'Bild erscheint hier, sobald der Gegner da ist.'
+                            'Bild erscheint hier, sobald es verbunden ist.'
                         : 'Richte die Kamera so aus, dass dein Board gut zu '
                             'sehen ist.',
                     textAlign: TextAlign.center,
