@@ -1,19 +1,15 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'data/app_state.dart';
 import 'data/storage.dart';
+import 'platform/json_store.dart';
 import 'ui/app_scope.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final support = await getApplicationSupportDirectory();
-  final root = Directory('${support.path}${Platform.pathSeparator}data');
-  final state = AppState(Storage(root));
+  final state = AppState(Storage(await openJsonStore()));
   await state.load();
   runApp(DartCounterApp(state: state));
 }

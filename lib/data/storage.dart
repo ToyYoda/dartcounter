@@ -1,52 +1,33 @@
-import 'dart:convert';
-import 'dart:io';
-
 import '../domain/custom_rules.dart';
 import '../domain/match.dart';
 import '../domain/player.dart';
+import '../platform/json_store.dart';
 
-/// Speichert Spieler und Spiele als JSON-Dateien im App-Datenordner.
+/// Speichert Spieler und Spiele als JSON-Dokumente (Dateien im
+/// App-Datenordner, im Browser im lokalen Speicher).
 ///
 /// Aufbau:
 ///   players.json          – alle Spielerprofile
 ///   current_match.json    – laufendes Spiel (zum Fortsetzen)
-///   matches/<id>.json     – ein Datei pro beendetem Spiel
+///   matches/<id>.json     – ein Dokument pro beendetem Spiel
 ///   custom_modes.json     – gespeicherte eigene Spielmodi (KI)
 class Storage {
-  final Directory root;
+  final JsonStore store;
 
-  Storage(this.root);
+  Storage(this.store);
 
-  String _path(String name) => '${root.path}${Platform.pathSeparator}$name';
+  static const _players = 'players.json';
+  static const _current = 'current_match.json';
+  static const _custom = 'custom_modes.json';
 
-  Directory get _matchesDir => Directory(_path('matches'));
-  File get _playersFile => File(_path('players.json'));
-  File get _currentFile => File(_path('current_match.json'));
-  File get _customFile => File(_path('custom_modes.json'));
+  Future<void> init() => store.init();
 
-  Future<void> init() async {
-    await root.create(recursive: true);
-    await _matchesDir.create(recursive: true);
-  }
+  Future<void> _writeAtomic(String name, Object json) => store.write(name, json);
 
-  Future<void> _writeAtomic(File file, Object json) async {
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(json), flush: true);
-    if (await file.exists()) await file.delete();
-    await tmp.rename(file.path);
-  }
-
-  Future<Object?> _read(File file) async {
-    if (!await file.exists()) return null;
-    try {
-      return jsonDecode(await file.readAsString());
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<Object?> _read(String name) => store.read(name);
 
   Future<List<Player>> loadPlayers() async {
-    final data = await _read(_playersFile);
+    final data = await _read(_players);
     if (data is! List) return [];
     return data
         .map((e) => Player.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -54,13 +35,12 @@ class Storage {
   }
 
   Future<void> savePlayers(List<Player> players) =>
-      _writeAtomic(_playersFile, players.map((p) => p.toJson()).toList());
+      _writeAtomic(_players, players.map((p) => p.toJson()).toList());
 
   Future<List<Match>> loadMatches() async {
     final result = <Match>[];
-    await for (final entity in _matchesDir.list()) {
-      if (entity is! File || !entity.path.endsWith('.json')) continue;
-      final data = await _read(entity);
+    for (final name in await store.list('matches')) {
+      final data = await _read(name);
       if (data is Map) {
         try {
           result.add(Match.fromJson(Map<String, dynamic>.from(data)));
@@ -74,11 +54,11 @@ class Storage {
   }
 
   Future<void> saveMatch(Match match) => _writeAtomic(
-      File('${_matchesDir.path}${Platform.pathSeparator}${match.id}.json'),
+      'matches/${match.id}.json',
       match.toJson());
 
   Future<Match?> loadCurrentMatch() async {
-    final data = await _read(_currentFile);
+    final data = await _read(_current);
     if (data is! Map) return null;
     try {
       return Match.fromJson(Map<String, dynamic>.from(data));
@@ -89,14 +69,14 @@ class Storage {
 
   Future<void> saveCurrentMatch(Match? match) async {
     if (match == null) {
-      if (await _currentFile.exists()) await _currentFile.delete();
+      await store.delete(_current);
       return;
     }
-    await _writeAtomic(_currentFile, match.toJson());
+    await _writeAtomic(_current, match.toJson());
   }
 
   Future<List<SavedCustomMode>> loadCustomModes() async {
-    final data = await _read(_customFile);
+    final data = await _read(_custom);
     if (data is! List) return [];
     final result = <SavedCustomMode>[];
     for (final e in data) {
@@ -110,7 +90,7 @@ class Storage {
   }
 
   Future<void> saveCustomModes(List<SavedCustomMode> modes) =>
-      _writeAtomic(_customFile, modes.map((m) => m.toJson()).toList());
+      _writeAtomic(_custom, modes.map((m) => m.toJson()).toList());
 }
 
 /// Ein gespeicherter eigener Spielmodus.

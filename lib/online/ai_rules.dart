@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../domain/custom_rules.dart';
 import 'config.dart';
@@ -51,33 +54,39 @@ Future<CustomRules> generateRules(
 }
 
 Future<Map<String, dynamic>> _post(Map<String, dynamic> body) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  final http.Response res;
   try {
-    final req = await client.postUrl(_aiUri);
-    req.headers.contentType = ContentType.json;
-    req.add(utf8.encode(jsonEncode(body)));
-    final res = await req.close().timeout(const Duration(seconds: 90));
-    final text = await res.transform(utf8.decoder).join();
-    Object? data;
-    try {
-      data = jsonDecode(text);
-    } catch (_) {
-      throw AiRulesException('Unerwartete Antwort vom Server (${res.statusCode}).');
-    }
-    if (data is Map && data['rules'] is Map) {
-      return Map<String, dynamic>.from(data['rules'] as Map);
-    }
-    if (data is Map && data['error'] != null) {
-      throw AiRulesException(data['error'].toString());
-    }
-    throw AiRulesException('Unerwartete Antwort vom Server (${res.statusCode}).');
-  } on SocketException {
+    res = await http
+        .post(
+          _aiUri,
+          // Im Browser als einfache Anfrage (text/plain) senden, damit keine
+          // CORS-Vorabprüfung nötig ist; der Server liest JSON trotzdem.
+          headers: {
+            'content-type':
+                kIsWeb ? 'text/plain; charset=utf-8' : 'application/json',
+          },
+          body: utf8.encode(jsonEncode(body)),
+        )
+        .timeout(const Duration(seconds: 90));
+  } on TimeoutException {
+    throw const AiRulesException(
+        'Der Server antwortet nicht. Bitte später erneut versuchen.');
+  } on http.ClientException {
     throw const AiRulesException(
         'Keine Verbindung. Für das Erstellen eines Modus braucht es Internet, '
         'zum Spielen danach nicht mehr.');
-  } on HandshakeException {
-    throw const AiRulesException('Sichere Verbindung fehlgeschlagen.');
-  } finally {
-    client.close();
   }
+  Object? data;
+  try {
+    data = jsonDecode(utf8.decode(res.bodyBytes));
+  } catch (_) {
+    throw AiRulesException('Unerwartete Antwort vom Server (${res.statusCode}).');
+  }
+  if (data is Map && data['rules'] is Map) {
+    return Map<String, dynamic>.from(data['rules'] as Map);
+  }
+  if (data is Map && data['error'] != null) {
+    throw AiRulesException(data['error'].toString());
+  }
+  throw AiRulesException('Unerwartete Antwort vom Server (${res.statusCode}).');
 }

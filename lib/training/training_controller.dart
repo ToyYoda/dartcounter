@@ -1,9 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 
 import '../domain/dart_throw.dart';
+import '../platform/json_store.dart';
 import 'training_engine.dart';
 import 'training_game.dart';
 
@@ -11,32 +9,16 @@ import 'training_game.dart';
 ///   training_results.json  – alle beendeten Einheiten
 ///   current_training.json  – laufende Einheit (zum Fortsetzen)
 class TrainingStorage {
-  final Directory root;
+  final JsonStore store;
 
-  TrainingStorage(this.root);
+  TrainingStorage(this.store);
 
-  File _file(String name) =>
-      File('${root.path}${Platform.pathSeparator}$name');
+  static const _resultsFile = 'training_results.json';
+  static const _currentFile = 'current_training.json';
 
-  File get _resultsFile => _file('training_results.json');
-  File get _currentFile => _file('current_training.json');
+  Future<Object?> _read(String name) => store.read(name);
 
-  Future<Object?> _read(File file) async {
-    if (!await file.exists()) return null;
-    try {
-      return jsonDecode(await file.readAsString());
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _write(File file, Object json) async {
-    await root.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(json), flush: true);
-    if (await file.exists()) await file.delete();
-    await tmp.rename(file.path);
-  }
+  Future<void> _write(String name, Object json) => store.write(name, json);
 
   Future<List<TrainingResult>> loadResults() async {
     final data = await _read(_resultsFile);
@@ -67,7 +49,7 @@ class TrainingStorage {
 
   Future<void> saveCurrent(TrainingSession? session) async {
     if (session == null) {
-      if (await _currentFile.exists()) await _currentFile.delete();
+      await store.delete(_currentFile);
       return;
     }
     await _write(_currentFile, session.toJson());

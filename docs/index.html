@@ -103,8 +103,9 @@ section { padding: 96px 0; }
 .game p { margin: 0; color: var(--dim); font-size: 15px; }
 
 /* Download */
-.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-@media (max-width: 900px) { .downloads { grid-template-columns: 1fr; } }
+.downloads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .downloads { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .downloads { grid-template-columns: 1fr; } }
 .dl { display: flex; flex-direction: column; gap: 10px; background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
 .dl.best { border-color: var(--gold); background: linear-gradient(180deg, rgba(201,162,74,.08), var(--soft) 60%); }
 .dl .badge { align-self: flex-start; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--black); background: var(--gold); border-radius: 999px; padding: 4px 10px; }
@@ -158,7 +159,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
 <header class="hero">
   <div class="wrap">
     <div>
-      <span class="eyebrow">Kostenlos · Android &amp; Windows</span>
+      <span class="eyebrow">Kostenlos · Android, Windows &amp; Browser</span>
       <h1>Jeder Dart <em>zählt.</em></h1>
       <p class="lead">Der Steeldart-Zähler für dein Board zu Hause: 301 und 501, Cricket, eigene Spielmodi, Online-Duelle mit Video, Trainingsspiele und eine Statistik, die mit dir wächst. Ohne Werbung, ohne Konto.</p>
       <div class="actions">
@@ -169,6 +170,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
         <a class="btn" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-windows-0.1.zip">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5l7.5-1v7H3v-6zm8.5-1.15L21 3v8.5h-9.5V4.35zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.35V12.5z"/></svg>
           Für Windows
+        </a>
+        <a class="btn" href="app/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+          Im Browser spielen
         </a>
       </div>
       <div class="meta">Version 0.1 · <a href="https://github.com/ToyYoda/dartcounter/releases">alle Versionen</a> · <a href="https://github.com/ToyYoda/dartcounter">Quellcode</a></div>
@@ -271,6 +276,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
         <h3>Windows</h3>
         <p>Zip entpacken und <code>dartcounter.exe</code> starten (ca. 22 MB, 64 Bit).</p>
         <a class="btn" href="https://github.com/ToyYoda/dartcounter/releases/latest/download/dartcounter-windows-0.1.zip">dartcounter-windows-0.1.zip</a>
+      </div>
+      <div class="dl">
+        <h3>Im Browser</h3>
+        <p>Ohne Installation, auch auf iPhone, iPad und Mac. Daten bleiben im Browser des Geräts.</p>
+        <a class="btn" href="app/">Web-Version öffnen</a>
       </div>
     </div>
     <p class="note">Android fragt beim ersten Mal, ob du Apps aus dieser Quelle installieren möchtest. Das ist normal, weil die App nicht aus dem Play Store kommt.</p>

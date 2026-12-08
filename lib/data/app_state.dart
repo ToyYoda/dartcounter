@@ -39,7 +39,7 @@ class AppState extends ChangeNotifier {
 
   /// Trainingsbereich (Solo-Trainingsspiele).
   late final TrainingController training = TrainingController(
-    TrainingStorage(storage.root),
+    TrainingStorage(storage.store),
     onChanged: notifyListeners,
     newId: newId,
   );
