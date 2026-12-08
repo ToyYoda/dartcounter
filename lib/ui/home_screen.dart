@@ -8,6 +8,7 @@ import 'game_screen.dart';
 import 'new_game_screen.dart';
 import 'online_screen.dart';
 import 'players_screen.dart';
+import 'public_modes_screen.dart';
 import 'stats_screen.dart';
 import 'theme.dart';
 import '../training/training_screen.dart';
@@ -102,6 +103,12 @@ class HomeScreen extends StatelessWidget {
                   label: 'Training',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const TrainingScreen())),
+                ),
+                _MenuButton(
+                  icon: Icons.public,
+                  label: 'Öffentliche Modi',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const PublicModesScreen())),
                 ),
                 _MenuButton(
                   icon: Icons.videocam,

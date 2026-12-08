@@ -4,6 +4,7 @@ import '../domain/custom_rules.dart';
 import '../online/ai_rules.dart';
 import 'app_scope.dart';
 import 'game_screen.dart' show RulesView;
+import 'mode_sharing.dart';
 
 /// Ergebnis des Erstellens: die Regeln und, falls gespeichert, die ID.
 class CustomModeResult {
@@ -20,9 +21,14 @@ class CustomModeScreen extends StatefulWidget {
   final CustomRules? initialRules;
   final String? initialPrompt;
   final String? savedId;
+  final List<String> initialTags;
 
   const CustomModeScreen(
-      {super.key, this.initialRules, this.initialPrompt, this.savedId});
+      {super.key,
+      this.initialRules,
+      this.initialPrompt,
+      this.savedId,
+      this.initialTags = const []});
 
   bool get isEdit => initialRules != null;
 
@@ -34,6 +40,7 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
   final _description = TextEditingController();
   final _feedback = TextEditingController();
   CustomRules? _rules;
+  late List<String> _tags = List.of(widget.initialTags);
   bool _busy = false;
   String? _error;
 
@@ -100,9 +107,10 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
     if (save) {
       if (widget.savedId != null) {
         state.updateCustomMode(widget.savedId!, rules, prompt);
+        state.setCustomModeTags(widget.savedId!, _tags);
         id = widget.savedId;
       } else {
-        id = state.saveCustomMode(rules, prompt).id;
+        id = state.saveCustomMode(rules, prompt, tags: _tags).id;
       }
     }
     Navigator.of(context).pop(CustomModeResult(rules, id));
@@ -227,6 +235,26 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _tags.isEmpty
+                          ? Text('Keine Tags', style: theme.textTheme.bodySmall)
+                          : TagChips(tags: _tags),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.sell_outlined, size: 18),
+                      label: const Text('Tags'),
+                      onPressed: () async {
+                        final tags = await showTagEditor(context, _tags);
+                        if (tags != null && mounted) {
+                          setState(() => _tags = tags);
+                        }
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 Text('Passt etwas nicht?', style: theme.textTheme.titleSmall),

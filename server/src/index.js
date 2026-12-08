@@ -17,8 +17,10 @@ const MAX_PEERS_V2 = 4;
 import { handleAiMode } from './ai.js';
 import { handleFeedback } from './feedback.js';
 import { handleIce } from './ice.js';
+import { handleCatalog } from './catalog.js';
 
 export { Quota } from './ai.js';
+export { Catalog } from './catalog.js';
 
 export default {
   async fetch(request, env) {
@@ -28,6 +30,9 @@ export default {
     }
     if (url.pathname === '/ice') {
       return handleIce(request, env);
+    }
+    if (url.pathname === '/modes' || url.pathname.startsWith('/modes/')) {
+      return handleCatalog(request, env);
     }
     if (url.pathname === '/ai/mode') {
       return handleAiMode(request, env);
