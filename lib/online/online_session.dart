@@ -83,6 +83,7 @@ class OnlineSession extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> _peers = {};
   final Map<String, RtcLink> _cams = {};
   bool _closed = false;
+  Future<void> _signalQueue = Future.value();
 
   static String randomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -134,7 +135,11 @@ class OnlineSession extends ChangeNotifier {
     final room = SignalSocket(
       uri: Uri.parse('$signalingUrl/room2/$code'
           '?peer=$peerId&role=main&owner=$peerId'),
-      onMessage: (msg) => _onSignal(msg),
+      // Nacheinander abarbeiten: ICE-Kandidaten kommen direkt nach dem
+      // Angebot an, während die Verbindung dafür noch angelegt wird.
+      onMessage: (msg) {
+        _signalQueue = _signalQueue.then((_) => _onSignal(msg));
+      },
       onConnection: (connected) {
         if (!connected && !_closed) {
           if (gameStarted) {
