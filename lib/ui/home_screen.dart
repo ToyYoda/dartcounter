@@ -26,14 +26,11 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       body: BoardBackground(
        child: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const SizedBox(height: 24),
-                const Center(child: Dartboard(size: 200)),
+        child: LayoutBuilder(builder: (context, c) {
+          // Handy quer: Logo links, Menü rechts.
+          final landscape = c.maxWidth > c.maxHeight && c.maxHeight < 560;
+          List<Widget> header(double board) => [
+                Center(child: Dartboard(size: board)),
                 const SizedBox(height: 20),
                 Text('DART COUNTER',
                     textAlign: TextAlign.center,
@@ -47,7 +44,8 @@ class HomeScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: BoardColors.metal)),
-                const SizedBox(height: 32),
+              ];
+          final menu = <Widget>[
                 if (current != null) ...[
                   Card(
                     child: Padding(
@@ -123,10 +121,55 @@ class HomeScreen extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const StatsScreen())),
                 ),
+          ];
+          if (landscape) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: header(
+                            (c.maxHeight * 0.45).clamp(90.0, 200.0).toDouble()),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(16),
+                        children: menu,
+                      ),
+                    ),
+                  ),
+                ),
               ],
+            );
+          }
+          // Hochformat; auf Tablets etwas größer.
+          final tablet = c.maxWidth >= 700 && c.maxHeight >= 800;
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: tablet ? 560 : 480),
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  SizedBox(height: tablet ? 48 : 24),
+                  ...header(tablet ? 280 : 200),
+                  const SizedBox(height: 32),
+                  ...menu,
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        }),
        ),
       ),
     );

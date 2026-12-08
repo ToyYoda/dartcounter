@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/statistics.dart';
 import '../training/training_stats.dart';
 import 'app_scope.dart';
+import 'responsive.dart';
 
 class StatsScreen extends StatelessWidget {
   const StatsScreen({super.key});
@@ -20,6 +21,7 @@ class StatsScreen extends StatelessWidget {
       body: rows.isEmpty
           ? const Center(child: Text('Noch keine Spieler angelegt.'))
           : ListView(
+              padding: readablePadding(context, EdgeInsets.zero),
               children: [
                 for (final r in rows)
                   ListTile(
@@ -86,7 +88,7 @@ class PlayerStatsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(state.nameOf(playerId))),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: readablePadding(context, const EdgeInsets.all(16)),
         children: [
           if (s.matchesPlayed == 0)
             const Padding(
