@@ -1,0 +1,44 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/generated_plugin_registrant.*
+!windows/flutter/generated_plugin_registrant.*
+
+# IDE
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Build-Ergebnisse
+*.apk
+*.aab
+*.exe
+*.msix
+*.zip
+*.tgz
+
+# Android
+android/.gradle/
+android/local.properties
+android/key.properties
+**/*.keystore
+**/*.jks
+
+# Windows
+windows/flutter/ephemeral/
+
+# Server (Cloudflare Worker)
+server/node_modules/
+server/.wrangler/
+server/.dev.vars
+.env
+.env.*

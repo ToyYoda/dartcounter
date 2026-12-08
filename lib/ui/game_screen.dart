@@ -1,0 +1,996 @@
+import 'package:flutter/material.dart';
+
+import '../data/app_state.dart';
+import '../domain/checkout.dart';
+import '../domain/cricket_engine.dart';
+import '../domain/custom_engine.dart';
+import '../domain/custom_rules.dart';
+import '../domain/dart_throw.dart';
+import '../domain/game_engine.dart';
+import '../domain/match_engine.dart';
+import '../online/online_session.dart';
+import 'app_scope.dart';
+import 'online_video.dart';
+import 'theme.dart';
+
+class GameScreen extends StatefulWidget {
+  /// Gesetzt bei einem Online-Spiel.
+  final OnlineSession? session;
+
+  const GameScreen({super.key, this.session});
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> {
+  int _multiplier = 1;
+
+  void _throw(int segment) {
+    final m = segment == 0 ? 1 : _multiplier;
+    if (!DartThrow.isValid(segment, m)) return;
+    AppScope.read(context).throwDart(DartThrow(segment, m));
+    setState(() => _multiplier = 1);
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Aufnahme als Summe eintragen. Liefert true, wenn eingetragen.
+  Future<bool> _submitTurn(GameEngine engine, int score) async {
+    final error = engine.validateTurnScore(score);
+    if (error != null) {
+      _snack(error);
+      return false;
+    }
+    var darts = 3;
+    if (engine.isCheckoutScore(score)) {
+      final options = engine.possibleCheckoutDarts(score);
+      if (options.length > 1) {
+        final chosen = await showDialog<int>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Mit wie vielen Darts ausgecheckt?'),
+            children: [
+              for (final n in options)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, n),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(n == 1 ? '1 Dart' : '$n Darts',
+                        style: const TextStyle(fontSize: 18)),
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (chosen == null) return false;
+        darts = chosen;
+      } else if (options.length == 1) {
+        darts = options.first;
+      }
+    }
+    if (!mounted) return false;
+    AppScope.read(context).enterTurn(score, darts: darts);
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final engine = state.engine;
+    final match = state.currentMatch;
+
+    if (engine == null || match == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Kein laufendes Spiel.')),
+      );
+    }
+
+    final x01 = engine is GameEngine ? engine : null;
+    final cricket = engine is CricketEngine ? engine : null;
+    final custom = engine is CustomEngine ? engine : null;
+    final canUndo = state.canUndo;
+    final session = widget.session;
+    final perTurn =
+        x01 != null && state.perTurnInput && engine.dartsInCurrentTurn == 0;
+
+    Widget input;
+    if (engine.isFinished) {
+      input = _WinnerPanel(state: state, engine: engine);
+    } else if (!state.canInput) {
+      input = _WaitingPanel(
+        name: state.nameOf(engine.currentPlayerId),
+        onUndo: canUndo ? state.undo : null,
+      );
+    } else if (perTurn) {
+      input = _TurnPad(
+        onSubmit: (score) => _submitTurn(x01, score),
+        onUndo: canUndo ? state.undo : null,
+      );
+    } else {
+      input = _DartPad(
+        numbers: cricket != null
+            ? const [20, 19, 18, 17, 16, 15]
+            : [for (var i = 1; i <= 20; i++) i],
+        columns: cricket != null ? 3 : 5,
+        multiplier: _multiplier,
+        onMultiplier: (m) =>
+            setState(() => _multiplier = _multiplier == m ? 1 : m),
+        onThrow: _throw,
+        onUndo: canUndo ? state.undo : null,
+      );
+    }
+
+    final Widget scoreboard = cricket != null
+        ? _CricketBoard(state: state, engine: cricket)
+        : custom != null
+            ? _CustomBoard(state: state, engine: custom)
+            : _X01Scoreboard(state: state, engine: x01!);
+    final Widget board = session == null
+        ? scoreboard
+        : Column(
+            children: [
+              OnlineVideoPanel(session: session),
+              if (session.error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                  child: Text(session.error!,
+                      style: const TextStyle(color: BoardColors.red)),
+                ),
+              Expanded(child: scoreboard),
+            ],
+          );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(match.config.description),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: RingStripe(height: 1),
+        ),
+        actions: [
+          if (custom != null)
+            IconButton(
+              tooltip: 'Regeln',
+              onPressed: () => showRulesDialog(context, custom.rules),
+              icon: const Icon(Icons.info_outline),
+            ),
+          if (x01 != null)
+            IconButton(
+              tooltip: state.perTurnInput
+                  ? 'Eingabe pro Dart'
+                  : 'Eingabe pro Aufnahme',
+              onPressed: state.togglePerTurnInput,
+              icon: Icon(state.perTurnInput ? Icons.adjust : Icons.dialpad),
+            ),
+          IconButton(
+            tooltip: 'Rückgängig',
+            onPressed: canUndo ? state.undo : null,
+            icon: const Icon(Icons.undo),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 900) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 3, child: board),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    flex: 2,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: SingleChildScrollView(child: input),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                Expanded(child: board),
+                const Divider(height: 1),
+                input,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- X01
+
+class _X01Scoreboard extends StatelessWidget {
+  final AppState state;
+  final GameEngine engine;
+
+  const _X01Scoreboard({required this.state, required this.engine});
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = engine.playerIds;
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: ids.length,
+      itemBuilder: (context, i) =>
+          _X01PlayerCard(state: state, engine: engine, playerId: ids[i]),
+    );
+  }
+}
+
+class _X01PlayerCard extends StatelessWidget {
+  final AppState state;
+  final GameEngine engine;
+  final String playerId;
+
+  const _X01PlayerCard({
+    required this.state,
+    required this.engine,
+    required this.playerId,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = engine.players[playerId]!;
+    final active = !engine.isFinished && engine.currentPlayerId == playerId;
+    final winner = engine.winnerId == playerId;
+    final turn = active ? engine.currentTurn : null;
+    final last = engine.lastCompletedTurnOf(playerId);
+
+    String? hint;
+    if (active && p.opened) {
+      final route = Checkout.suggest(p.remaining,
+          maxDarts: engine.dartsLeftInTurn,
+          doubleOut: engine.config.doubleOut);
+      if (route != null) hint = route.map((d) => d.label).join('  ');
+    }
+
+    final dartsText = turn == null
+        ? null
+        : [
+            for (var i = 0; i < 3; i++)
+              i < turn.darts.length ? turn.darts[i].label : '–'
+          ].join('   ');
+
+    String lastText = '';
+    if (last != null) {
+      lastText = '   Letzte: ${last.bust ? 'Bust' : last.scored}';
+    }
+
+    return Card(
+      color: winner
+          ? const Color(0xFF2A2416)
+          : active
+              ? BoardColors.surfaceActive
+              : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: active || winner ? BoardColors.gold : BoardColors.line,
+          width: winner ? 2 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _NameRow(
+                      name: state.nameOf(playerId),
+                      active: active,
+                      winner: winner),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Ø ${engine.averageOf(playerId).toStringAsFixed(1)}'
+                    '   Darts ${engine.dartsThrownBy(playerId)}'
+                    '${engine.config.legsToWin > 1 ? '   Legs ${p.legsWon}' : ''}'
+                    '$lastText',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (!p.opened)
+                    Text('Noch kein Double-In',
+                        style: theme.textTheme.bodySmall),
+                  if (dartsText != null) ...[
+                    const SizedBox(height: 6),
+                    Text(dartsText, style: theme.textTheme.titleMedium),
+                  ],
+                  if (hint != null) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: BoardColors.gold,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text('Finish: $hint',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                              color: BoardColors.black,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Text(
+              '${p.remaining}',
+              style: theme.textTheme.displayMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontSize: active ? 60 : 44,
+                height: 1,
+                color: active ? BoardColors.gold : BoardColors.cream,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NameRow extends StatelessWidget {
+  final String name;
+  final bool active;
+  final bool winner;
+
+  const _NameRow(
+      {required this.name, required this.active, required this.winner});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        if (active)
+          const Padding(
+            padding: EdgeInsets.only(right: 6),
+            child: Icon(Icons.play_arrow, size: 20),
+          ),
+        if (winner)
+          const Padding(
+            padding: EdgeInsets.only(right: 6),
+            child: Icon(Icons.emoji_events, size: 20),
+          ),
+        Flexible(
+          child: Text(name,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Cricket
+
+class _CricketBoard extends StatelessWidget {
+  final AppState state;
+  final CricketEngine engine;
+
+  const _CricketBoard({required this.state, required this.engine});
+
+  static String markSymbol(int marks) {
+    switch (marks) {
+      case 0:
+        return '';
+      case 1:
+        return '/';
+      case 2:
+        return '✕';
+      default:
+        return 'Ⓧ';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ids = engine.playerIds;
+    final turn = engine.currentTurn;
+    final cutThroat = engine.config.cricketScoring.name == 'cutThroat';
+    final showPoints = engine.config.cricketScoring.name != 'noScore';
+
+    Widget cell(Widget child, {Color? color}) => Container(
+          color: color,
+          height: 44,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: child,
+        );
+
+    final big = theme.textTheme.titleLarge;
+
+    return ListView(
+      padding: const EdgeInsets.all(8),
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                minWidth: MediaQuery.of(context).size.width - 16),
+            child: Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              border: TableBorder.symmetric(
+                  inside: BorderSide(color: theme.dividerColor)),
+              children: [
+                TableRow(children: [
+                  cell(const SizedBox()),
+                  for (final id in ids)
+                    cell(
+                      _NameRow(
+                        name: state.nameOf(id),
+                        active: !engine.isFinished &&
+                            engine.currentPlayerId == id,
+                        winner: engine.winnerId == id,
+                      ),
+                      color: !engine.isFinished &&
+                              engine.currentPlayerId == id
+                          ? BoardColors.surfaceActive
+                          : null,
+                    ),
+                ]),
+                for (final t in CricketEngine.targets)
+                  TableRow(children: [
+                    cell(
+                      Text(t == 25 ? 'Bull' : '$t',
+                          style: big?.copyWith(
+                            color: engine.isOpenForSomeone(t)
+                                ? null
+                                : theme.disabledColor,
+                          )),
+                    ),
+                    for (final id in ids)
+                      cell(Text(
+                          markSymbol(engine.players[id]!.marks[t]!),
+                          style: big?.copyWith(
+                              color: engine.players[id]!.marks[t]! >= 3
+                                  ? BoardColors.green
+                                  : BoardColors.cream))),
+                  ]),
+                if (showPoints)
+                  TableRow(children: [
+                    cell(Text(cutThroat ? 'Minus' : 'Punkte')),
+                    for (final id in ids)
+                      cell(Text('${engine.players[id]!.points}',
+                          style: big?.copyWith(fontWeight: FontWeight.bold))),
+                  ]),
+                if (engine.config.legsToWin > 1)
+                  TableRow(children: [
+                    cell(const Text('Legs')),
+                    for (final id in ids)
+                      cell(Text('${engine.legsWonBy(id)}')),
+                  ]),
+                TableRow(children: [
+                  cell(const Text('MPR')),
+                  for (final id in ids)
+                    cell(Text(engine.mprOf(id).toStringAsFixed(2))),
+                ]),
+              ],
+            ),
+          ),
+        ),
+        if (turn != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              '${state.nameOf(engine.currentPlayerId)}:   ${[
+                for (var i = 0; i < 3; i++)
+                  i < turn.darts.length ? turn.darts[i].label : '–'
+              ].join('   ')}',
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Eigener Modus
+
+/// Zeigt die Regeln eines eigenen Modus.
+Future<void> showRulesDialog(BuildContext context, CustomRules rules) =>
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(rules.name),
+        content: SingleChildScrollView(
+          child: RulesView(rules: rules),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
+
+/// Regeln im Klartext plus aufklappbare technische Regeln.
+class RulesView extends StatelessWidget {
+  final CustomRules rules;
+
+  const RulesView({super.key, required this.rules});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (rules.description.isNotEmpty)
+          Text(rules.description, style: theme.textTheme.bodyLarge),
+        Theme(
+          data: theme.copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('So rechnet die App', style: theme.textTheme.titleSmall),
+            children: [
+              for (final line in rules.technicalSummary)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(line, style: theme.textTheme.bodySmall),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomBoard extends StatelessWidget {
+  final AppState state;
+  final CustomEngine engine;
+
+  const _CustomBoard({required this.state, required this.engine});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rules = engine.rules;
+    final shown = rules.visibleVars;
+    final turn = engine.currentTurn;
+    final limit = rules.maxRounds;
+
+    return ListView(
+      padding: const EdgeInsets.all(8),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          child: Text(
+            'Runde ${engine.round}${limit != null ? ' von $limit' : ''}'
+            '${engine.config.legsToWin > 1 ? '   ·   Leg ${engine.legIndex + 1}' : ''}',
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        for (final id in engine.playerIds)
+          _customCard(context, id, shown, turn),
+      ],
+    );
+  }
+
+  Widget _customCard(BuildContext context, String id, List<String> shown,
+      CustomTurn? turn) {
+    final theme = Theme.of(context);
+    final active = !engine.isFinished && engine.currentPlayerId == id;
+    final winner = engine.winnerId == id;
+    final out = engine.eliminated.contains(id);
+    final values = engine.values[id]!;
+    final last = engine.lastCompletedTurnOf(id);
+    final main = shown.isEmpty ? null : shown.first;
+
+    final dartsText = active && turn != null
+        ? [
+            for (var i = 0; i < engine.rules.dartsPerTurn; i++)
+              i < turn.darts.length ? turn.darts[i].label : '–'
+          ].join('   ')
+        : null;
+
+    final details = <String>[
+      for (final v in shown.skip(1))
+        '${engine.rules.labelOf(v)} ${formatRuleValue(values[v] ?? 0)}',
+      if (engine.config.legsToWin > 1) 'Legs ${engine.legsWonBy(id)}',
+      if (last != null)
+        'Letzte: ${last.bust ? 'ungültig' : last.darts.map((d) => d.label).join(' ')}',
+    ];
+
+    return Opacity(
+      opacity: out ? 0.45 : 1,
+      child: Card(
+        color: winner
+            ? const Color(0xFF2A2416)
+            : active
+                ? BoardColors.surfaceActive
+                : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: active || winner ? BoardColors.gold : BoardColors.line,
+            width: winner ? 2 : 1,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _NameRow(
+                        name: state.nameOf(id), active: active, winner: winner),
+                    if (out)
+                      Text('Ausgeschieden', style: theme.textTheme.bodySmall),
+                    if (details.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(details.join('   '),
+                          style: theme.textTheme.bodyMedium),
+                    ],
+                    if (dartsText != null) ...[
+                      const SizedBox(height: 6),
+                      Text(dartsText, style: theme.textTheme.titleMedium),
+                    ],
+                  ],
+                ),
+              ),
+              if (main != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(engine.rules.labelOf(main),
+                        style: theme.textTheme.bodySmall),
+                    Text(
+                      formatRuleValue(values[main] ?? 0),
+                      style: theme.textTheme.displayMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: active ? 52 : 40,
+                        height: 1,
+                        color: active ? BoardColors.gold : BoardColors.cream,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Eingabe
+
+class _PadKey extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final bool highlighted;
+
+  /// Akzentfarbe (Rahmen, bzw. Füllung wenn [highlighted]).
+  final Color? color;
+
+  /// Hintergrund im Normalzustand.
+  final Color? fill;
+
+  const _PadKey(this.label, this.onTap,
+      {this.highlighted = false, this.color, this.fill});
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = highlighted ? (color ?? BoardColors.green) : (fill ?? BoardColors.surface);
+    final fg = bg.computeLuminance() > 0.3 ? BoardColors.black : BoardColors.cream;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: SizedBox(
+          height: 52,
+          child: TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              backgroundColor: bg,
+              foregroundColor: fg,
+              disabledForegroundColor: BoardColors.metalDark,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(
+                  color: color ?? BoardColors.keyLine,
+                  width: color != null ? 1.5 : 1,
+                ),
+              ),
+            ),
+            child: Text(label,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Eingabe pro Dart.
+class _DartPad extends StatelessWidget {
+  final List<int> numbers;
+  final int columns;
+  final int multiplier;
+  final ValueChanged<int> onMultiplier;
+  final ValueChanged<int> onThrow;
+  final VoidCallback? onUndo;
+
+  const _DartPad({
+    required this.numbers,
+    required this.columns,
+    required this.multiplier,
+    required this.onMultiplier,
+    required this.onThrow,
+    required this.onUndo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    String numLabel(int n) =>
+        multiplier == 2 ? 'D$n' : multiplier == 3 ? 'T$n' : '$n';
+    final rows = (numbers.length / columns).ceil();
+    // Segmentfarben wie auf dem Board: 20 schwarz, 1 creme, 18 schwarz ...
+    const boardOrder = [
+      20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5
+    ];
+    Color? accentFor(int n) {
+      final dark = boardOrder.indexOf(n).isEven;
+      if (multiplier == 1) return null;
+      return dark ? BoardColors.red : BoardColors.green;
+    }
+    Color fillFor(int n) => BoardColors.surface;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            _PadKey('Double', () => onMultiplier(2),
+                highlighted: multiplier == 2,
+                color: BoardColors.red),
+            _PadKey('Triple', () => onMultiplier(3),
+                highlighted: multiplier == 3,
+                color: BoardColors.green),
+          ]),
+          for (var r = 0; r < rows; r++)
+            Row(children: [
+              for (var c = 0; c < columns; c++)
+                if (r * columns + c < numbers.length)
+                  _PadKey(numLabel(numbers[r * columns + c]),
+                      () => onThrow(numbers[r * columns + c]),
+                      color: accentFor(numbers[r * columns + c]),
+                      fill: fillFor(numbers[r * columns + c]))
+                else
+                  const Expanded(child: SizedBox()),
+            ]),
+          Row(children: [
+            _PadKey(multiplier == 2 ? 'Bull' : '25',
+                multiplier == 3 ? null : () => onThrow(25),
+                color: multiplier == 2 ? BoardColors.red : BoardColors.green),
+            _PadKey('Miss', () => onThrow(0), fill: BoardColors.blackSoft),
+            _PadKey('↶', onUndo, color: BoardColors.metalDark),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Eingabe einer ganzen Aufnahme als Summe.
+class _TurnPad extends StatefulWidget {
+  final Future<bool> Function(int score) onSubmit;
+  final VoidCallback? onUndo;
+
+  const _TurnPad({required this.onSubmit, required this.onUndo});
+
+  @override
+  State<_TurnPad> createState() => _TurnPadState();
+}
+
+class _TurnPadState extends State<_TurnPad> {
+  String _value = '';
+
+  void _digit(String d) {
+    if (_value.length >= 3) return;
+    setState(() => _value = _value == '0' ? d : _value + d);
+  }
+
+  Future<void> _submit([int? quick]) async {
+    final score = quick ?? int.tryParse(_value) ?? 0;
+    final ok = await widget.onSubmit(score);
+    if (ok && mounted) setState(() => _value = '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const quick = [26, 41, 45, 60, 81, 85, 100, 140, 180];
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 56,
+            alignment: Alignment.center,
+            child: Text(
+              _value.isEmpty ? 'Punkte der Aufnahme' : _value,
+              style: _value.isEmpty
+                  ? theme.textTheme.titleMedium
+                      ?.copyWith(color: theme.hintColor)
+                  : theme.textTheme.headlineMedium,
+            ),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final q in quick)
+                ActionChip(label: Text('$q'), onPressed: () => _submit(q)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final row in const [
+            ['1', '2', '3'],
+            ['4', '5', '6'],
+            ['7', '8', '9'],
+          ])
+            Row(children: [
+              for (final d in row) _PadKey(d, () => _digit(d)),
+            ]),
+          Row(children: [
+            _PadKey('⌫', () {
+              if (_value.isNotEmpty) {
+                setState(
+                    () => _value = _value.substring(0, _value.length - 1));
+              } else {
+                widget.onUndo?.call();
+              }
+            }),
+            _PadKey('0', () => _digit('0')),
+            _PadKey('OK', () => _submit(),
+                highlighted: true, color: BoardColors.gold),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Sieg
+
+class _WinnerPanel extends StatelessWidget {
+  final AppState state;
+  final MatchEngine engine;
+
+  const _WinnerPanel({required this.state, required this.engine});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final winnerId = engine.winnerId!;
+    final match = state.currentMatch!;
+    final e = engine;
+    final detail = e is GameEngine
+        ? 'Ø ${e.averageOf(winnerId).toStringAsFixed(1)} · '
+            '${e.dartsThrownBy(winnerId)} Darts'
+        : e is CricketEngine
+            ? 'MPR ${e.mprOf(winnerId).toStringAsFixed(2)} · '
+                '${e.dartsThrownBy(winnerId)} Darts'
+            : e is CustomEngine
+                ? '${e.dartsThrownBy(winnerId)} Darts'
+                    '${e.decidedByLimit ? ' · nach ${e.rules.maxRounds} Runden' : ''}'
+                : '';
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Icon(Icons.emoji_events, size: 64, color: BoardColors.gold),
+          const SizedBox(height: 8),
+          Text('${state.nameOf(winnerId)} gewinnt!',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall),
+          Text(detail, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          if (state.isOnline && state.onlineRematch == null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Revanche startet der Ersteller des Raums.',
+                  textAlign: TextAlign.center),
+            )
+          else
+          FilledButton(
+            onPressed: () {
+              if (state.isOnline) {
+                state.onlineRematch?.call();
+                return;
+              }
+              final config =
+                  match.config.copyWith(perTurnInput: state.perTurnInput);
+              // Revanche: der bisherige Zweite beginnt.
+              final order = [
+                ...match.playerIds.skip(1),
+                match.playerIds.first,
+              ];
+              state.finishMatch();
+              state.startMatch(config, order);
+            },
+            child: const Text('Speichern & Revanche'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () {
+              state.finishMatch();
+              Navigator.of(context).pop();
+            },
+            child: const Text('Speichern & beenden'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: state.canUndo ? state.undo : null,
+            child: const Text('Letzten Wurf rückgängig'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Online: Der Gegner ist am Zug.
+class _WaitingPanel extends StatelessWidget {
+  final String name;
+  final VoidCallback? onUndo;
+
+  const _WaitingPanel({required this.name, required this.onUndo});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.hourglass_top, color: BoardColors.gold, size: 36),
+          const SizedBox(height: 8),
+          Text('$name ist am Board',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 4),
+          Text('Die Würfe erscheinen hier automatisch.',
+              textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+          if (onUndo != null) ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onUndo,
+              icon: const Icon(Icons.undo),
+              label: const Text('Meinen letzten Wurf rückgängig'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
