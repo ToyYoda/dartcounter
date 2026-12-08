@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/player.dart';
 import 'app_scope.dart';
 import 'stats_screen.dart';
+import 'responsive.dart';
 
 class PlayersScreen extends StatelessWidget {
   const PlayersScreen({super.key});
@@ -23,7 +24,8 @@ class PlayersScreen extends StatelessWidget {
       body: active.isEmpty && archived.isEmpty
           ? const Center(child: Text('Noch keine Spieler angelegt.'))
           : ListView(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: readablePadding(
+                  context, const EdgeInsets.only(bottom: 96)),
               children: [
                 for (final p in active) _PlayerTile(player: p),
                 if (archived.isNotEmpty) ...[

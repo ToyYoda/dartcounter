@@ -15,6 +15,7 @@ import 'app_scope.dart';
 import 'custom_mode_screen.dart';
 import 'dartboard.dart';
 import 'online_video.dart';
+import 'responsive.dart';
 import 'theme.dart';
 
 class GameScreen extends StatefulWidget {
@@ -104,6 +105,9 @@ class _GameScreenState extends State<GameScreen> {
         x01 != null && state.perTurnInput && engine.dartsInCurrentTurn == 0;
 
     Widget input;
+    // Tastenreihen des Eingabefelds (für die Tastengröße).
+    var padRows = 0;
+    double padExtra = 0;
     if (engine.isFinished) {
       input = _WinnerPanel(state: state, engine: engine);
     } else if (!state.canInput) {
@@ -112,11 +116,14 @@ class _GameScreenState extends State<GameScreen> {
         onUndo: canUndo ? state.undo : null,
       );
     } else if (perTurn) {
+      padRows = 4;
+      padExtra = 150;
       input = _TurnPad(
         onSubmit: (score) => _submitTurn(x01, score),
         onUndo: canUndo ? state.undo : null,
       );
     } else {
+      padRows = cricket != null ? 4 : 6;
       input = _DartPad(
         numbers: cricket != null
             ? const [20, 19, 18, 17, 16, 15]
@@ -140,7 +147,13 @@ class _GameScreenState extends State<GameScreen> {
         ? scoreboard
         : Column(
             children: [
-              OnlineVideoPanel(session: session),
+              // Video höchstens gut zwei Fünftel der Höhe, damit im
+              // Querformat die Anzeige sichtbar bleibt.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.42),
+                child: Center(child: OnlineVideoPanel(session: session)),
+              ),
               if (session.error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -151,8 +164,11 @@ class _GameScreenState extends State<GameScreen> {
             ],
           );
 
+    final shortScreen = MediaQuery.sizeOf(context).height < 500;
+
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: shortScreen ? 44 : null,
         title: Text(match.config.description),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
@@ -183,29 +199,50 @@ class _GameScreenState extends State<GameScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth >= 900) {
+            Widget sized(Widget child, {required double share}) => padRows == 0
+                ? child
+                : PadSize.fit(
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    rows: padRows,
+                    share: share,
+                    extra: padExtra,
+                    child: child,
+                  );
+            if (constraints.sideBySide) {
+              // Querformat: Anzeige links, Eingabe rechts.
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(flex: 3, child: board),
+                  Expanded(flex: constraints.maxWidth >= 900 ? 3 : 5, child: board),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    flex: 2,
+                    flex: constraints.maxWidth >= 900 ? 2 : 4,
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 560),
-                        child: SingleChildScrollView(child: input),
+                        child: SingleChildScrollView(
+                            child: sized(input, share: 1)),
                       ),
                     ),
                   ),
                 ],
               );
             }
+            // Hochformat: Anzeige oben, Eingabe unten. Das Tastenfeld nimmt
+            // höchstens gut die Hälfte der Höhe, damit die Anzeige lesbar
+            // bleibt (mit Video etwas weniger).
             return Column(
               children: [
                 Expanded(child: board),
                 const Divider(height: 1),
-                input,
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: sized(input,
+                        share: session != null ? 0.45 : 0.58),
+                  ),
+                ),
               ],
             );
           },
@@ -226,12 +263,25 @@ class _X01Scoreboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = engine.playerIds;
-    return ListView.builder(
-      padding: const EdgeInsets.all(8),
-      itemCount: ids.length,
-      itemBuilder: (context, i) =>
-          _X01PlayerCard(state: state, engine: engine, playerId: ids[i]),
-    );
+    return LayoutBuilder(builder: (context, c) {
+      final scale = c.scale;
+      // Ab Tablet-Breite und drei Spielern zwei Spalten.
+      final columns = c.maxWidth >= 700 && ids.length >= 3 ? 2 : 1;
+      final w = (c.maxWidth - 16) / columns;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(
+          children: [
+            for (final id in ids)
+              SizedBox(
+                width: w,
+                child: _X01PlayerCard(
+                    state: state, engine: engine, playerId: id, scale: scale),
+              ),
+          ],
+        ),
+      );
+    });
   }
 }
 
@@ -239,11 +289,13 @@ class _X01PlayerCard extends StatelessWidget {
   final AppState state;
   final GameEngine engine;
   final String playerId;
+  final double scale;
 
   const _X01PlayerCard({
     required this.state,
     required this.engine,
     required this.playerId,
+    this.scale = 1,
   });
 
   @override
@@ -337,7 +389,7 @@ class _X01PlayerCard extends StatelessWidget {
               '${p.remaining}',
               style: theme.textTheme.displayMedium?.copyWith(
                 fontWeight: FontWeight.w800,
-                fontSize: active ? 60 : 44,
+                fontSize: (active ? 60 : 44) * scale,
                 height: 1,
                 color: active ? BoardColors.gold : BoardColors.cream,
               ),
@@ -410,15 +462,29 @@ class _CricketBoard extends StatelessWidget {
     final cutThroat = engine.config.cricketScoring.name == 'cutThroat';
     final showPoints = engine.config.cricketScoring.name != 'noScore';
 
+    return LayoutBuilder(builder: (context, c) {
+    // Zeilenhöhe so, dass die Tabelle möglichst ohne Scrollen passt.
+    final rowCount = 1 +
+        CricketEngine.targets.length +
+        (showPoints ? 1 : 0) +
+        (engine.config.legsToWin > 1 ? 1 : 0) +
+        1;
+    final scale = c.scale;
+    final rowH = ((c.maxHeight - 16 - (turn != null ? 48 : 0)) / rowCount)
+        .clamp(30.0, 44.0 * scale)
+        .toDouble();
+
     Widget cell(Widget child, {Color? color}) => Container(
           color: color,
-          height: 44,
+          height: rowH,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: child,
         );
 
-    final big = theme.textTheme.titleLarge;
+    final big = theme.textTheme.titleLarge?.copyWith(
+        fontSize: (theme.textTheme.titleLarge?.fontSize ?? 22) *
+            (rowH < 38 ? 0.85 : scale));
 
     return ListView(
       padding: const EdgeInsets.all(8),
@@ -427,7 +493,7 @@ class _CricketBoard extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-                minWidth: MediaQuery.of(context).size.width - 16),
+                minWidth: c.maxWidth - 16),
             child: Table(
               defaultColumnWidth: const IntrinsicColumnWidth(),
               border: TableBorder.symmetric(
@@ -502,6 +568,7 @@ class _CricketBoard extends StatelessWidget {
           ),
       ],
     );
+    });
   }
 }
 
@@ -764,13 +831,14 @@ class _PadKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = PadSize.of(context);
     final bg = highlighted ? (color ?? BoardColors.green) : (fill ?? BoardColors.surface);
     final fg = bg.computeLuminance() > 0.3 ? BoardColors.black : BoardColors.cream;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(3),
         child: SizedBox(
-          height: 52,
+          height: size.keyHeight,
           child: TextButton(
             onPressed: onTap,
             style: TextButton.styleFrom(
@@ -787,7 +855,8 @@ class _PadKey extends StatelessWidget {
               ),
             ),
             child: Text(label,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    fontSize: size.fontSize, fontWeight: FontWeight.w700)),
           ),
         ),
       ),
