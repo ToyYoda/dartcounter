@@ -324,7 +324,34 @@ class _X01PlayerCard extends StatelessWidget {
 
     String lastText = '';
     if (last != null) {
-      lastText = '   Letzte: ${last.bust ? 'Bust' : last.scored}';
+      lastText = '   Letzte: ${last.bust ? 'Bust' : last.scored}'
+          '${last.simulated ? ' (sim.)' : ''}';
+    }
+
+    // Spiel gegen Profi: echte oder simulierte Würfe, Vergleich mit Original.
+    final pro = state.proOpponent;
+    final isPro = pro != null && pro.setup.proPlayerId == playerId;
+    bool? proSimulated;
+    String? proInfo;
+    if (isPro) {
+      proSimulated = pro.currentLegSimulated(engine);
+      proInfo = proSimulated
+          ? (pro.originalLeg(engine) == null
+              ? 'Leg nicht im Original: simuliert (Ø ${pro.setup.proAverage.toStringAsFixed(1)})'
+              : 'Leg dauert länger als im Original: simuliert '
+                  '(Ø ${pro.setup.proAverage.toStringAsFixed(1)})')
+          : 'Echte Würfe aus dem Original';
+    } else if (pro != null) {
+      final visits = engine.currentLeg.turns
+          .where((t) => t.playerId == playerId && t.isComplete)
+          .length;
+      final name = pro.setup.roleName;
+      if (pro.originalRoleCheckedOutBy(engine, visits)) {
+        proInfo = 'Original: $name hatte hier ausgecheckt';
+      } else {
+        final rest = pro.originalRoleRemaining(engine, visits);
+        if (rest != null) proInfo = 'Original: $name Rest $rest';
+      }
     }
 
     return Card(
@@ -348,11 +375,27 @@ class _X01PlayerCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _NameRow(
-                      name: state.nameOf(playerId),
-                      active: active,
-                      winner: winner),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: _NameRow(
+                            name: state.nameOf(playerId),
+                            active: active,
+                            winner: winner),
+                      ),
+                      if (proSimulated != null) ...[
+                        const SizedBox(width: 8),
+                        _ProDataChip(simulated: proSimulated),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 4),
+                  if (proInfo != null)
+                    Text(proInfo,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            color: proSimulated == true
+                                ? _ProDataChip.simColor
+                                : BoardColors.creamDim)),
                   Text(
                     'Ø ${engine.averageOf(playerId).toStringAsFixed(1)}'
                     '   Darts ${engine.dartsThrownBy(playerId)}'
@@ -394,6 +437,48 @@ class _X01PlayerCard extends StatelessWidget {
                 color: active ? BoardColors.gold : BoardColors.cream,
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kennzeichnet, ob der Profi gerade echte oder simulierte Würfe spielt.
+class _ProDataChip extends StatelessWidget {
+  final bool simulated;
+
+  const _ProDataChip({required this.simulated});
+
+  static const Color simColor = Color(0xFFE08A3C);
+  static const Color realColor = Color(0xFF6DB37A);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = simulated ? simColor : realColor;
+    return Tooltip(
+      message: simulated
+          ? 'Ab hier gibt es keine echten Würfe mehr: der Profi spielt mit '
+              'simulierten Aufnahmen passend zu seinem Schnitt.'
+          : 'Die Aufnahmen stammen aus dem Original-Spiel.',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: color),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(simulated ? Icons.auto_fix_high : Icons.verified,
+                size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(simulated ? 'SIMULIERT' : 'ECHT',
+                style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8)),
           ],
         ),
       ),

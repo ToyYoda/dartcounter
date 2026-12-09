@@ -26,6 +26,9 @@ class Turn {
   bool bust = false;
   bool checkout = false;
 
+  /// Spiel gegen Profi: simulierte statt echter Aufnahme.
+  bool simulated = false;
+
   Turn({
     required this.playerId,
     required this.legIndex,
@@ -105,7 +108,8 @@ class GameEngine implements MatchEngine {
     if (event.dart != null) {
       throwDart(event.dart!);
     } else {
-      enterTurn(event.turnScore!, darts: event.turnDarts ?? 3);
+      enterTurn(event.turnScore!,
+          darts: event.turnDarts ?? 3, simulated: event.simulated);
     }
   }
 
@@ -255,7 +259,7 @@ class GameEngine implements MatchEngine {
   /// [score] sind die tatsächlich gezählten Punkte. Bei Double-In gilt der
   /// Spieler als "drin", sobald er mehr als 0 Punkte erzielt.
   /// [darts] ist nur beim Checkout relevant (1–3), sonst immer 3.
-  void enterTurn(int score, {int darts = 3}) {
+  void enterTurn(int score, {int darts = 3, bool simulated = false}) {
     if (isFinished) {
       throw StateError('Das Spiel ist bereits beendet.');
     }
@@ -263,7 +267,7 @@ class GameEngine implements MatchEngine {
     if (error != null) throw ArgumentError(error);
 
     final player = currentPlayer;
-    final turn = _newTurn(player);
+    final turn = _newTurn(player)..simulated = simulated;
     final points = score;
     if (!player.opened && points > 0) player.opened = true;
 

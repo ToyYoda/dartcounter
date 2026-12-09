@@ -8,6 +8,7 @@ import 'game_screen.dart';
 import 'new_game_screen.dart';
 import 'online_screen.dart';
 import 'players_screen.dart';
+import 'pro_screen.dart';
 import 'public_modes_screen.dart';
 import 'stats_screen.dart';
 import 'theme.dart';
@@ -97,6 +98,12 @@ class HomeScreen extends StatelessWidget {
                   primary: !isCamera,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const NewGameScreen())),
+                ),
+                _MenuButton(
+                  icon: Icons.emoji_events,
+                  label: 'Gegen Profi',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ProScreen())),
                 ),
                 _MenuButton(
                   icon: Icons.track_changes,
