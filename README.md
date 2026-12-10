@@ -16,6 +16,13 @@ Kostenlose Dart-Counter-App für Windows und Android (Flutter).
 - Spielerprofile mit Langzeitstatistik: 3-Dart-Schnitt, First-9, Checkout-Quote,
   höchstes Finish, bestes Leg, 180er/140+/100+, Siege, Schnitt-Verlauf;
   Cricket: Siege und Marks pro Runde (MPR)
+- Gegen Profi: ein Profi-Spiel (Aufnahmen beider Spieler, selbst erfasst
+  oder als JSON importiert, Format siehe `lib/pro/pro_match.dart`)
+  nachspielen und dabei die Rolle eines Spielers übernehmen. Der Gegner wirft
+  seine echten Aufnahmen; dauert ein Leg länger als im Original, wirft er
+  simulierte Aufnahmen passend zu seinem Schnitt (im Spiel als „SIMULIERT“
+  markiert). Die App enthält keine Profi-Daten: freie Wurfdaten gibt es
+  nicht, kommerzielle Anbieter verbieten das Weitergeben.
 
 ## Einrichten
 1. Flutter installieren: https://docs.flutter.dev/get-started/install/windows

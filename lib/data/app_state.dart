@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,6 +13,8 @@ import '../domain/match.dart';
 import '../domain/player.dart';
 import '../domain/statistics.dart';
 import '../online/pairing.dart';
+import '../pro/pro_match.dart';
+import '../pro/pro_opponent.dart';
 import '../training/training_controller.dart';
 import 'storage.dart';
 
@@ -28,6 +31,7 @@ class AppState extends ChangeNotifier {
   List<Player> _players = [];
   List<Match> _matches = [];
   List<SavedCustomMode> _customModes = [];
+  List<ProMatch> _proMatches = [];
   Match? _current;
   MatchEngine? _engine;
   GameConfig lastConfig = const GameConfig();
@@ -72,13 +76,24 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  String nameOf(String id) => playerById(id)?.name ?? 'Unbekannt';
+  String nameOf(String id) =>
+      playerById(id)?.name ?? _proNames[id] ?? 'Unbekannt';
+
+  /// Namen der Profis (Spieler-ID "pro:…") aus gespielten Profi-Spielen.
+  final Map<String, String> _proNames = {};
+
+  void _rememberProName(Match m) {
+    final pro = m.config.pro;
+    if (pro != null) _proNames[pro.proPlayerId] = pro.proName;
+  }
 
   Future<void> load() async {
     await storage.init();
     _players = await storage.loadPlayers();
     _matches = await storage.loadMatches();
     _customModes = await storage.loadCustomModes();
+    _proMatches = await storage.loadProMatches();
+    _matches.forEach(_rememberProName);
     _pairing = await storage.loadPairing();
     final device = await storage.loadDevice();
     if (device != null) {
@@ -94,12 +109,15 @@ class AppState extends ChangeNotifier {
         _engine = MatchEngine.replay(_current!);
         lastConfig = _current!.config;
         perTurnInput = lastConfig.perTurnInput;
+        _rememberProName(_current!);
+        _setupPro();
       } catch (_) {
         _current = null;
         _engine = null;
       }
     }
     notifyListeners();
+    _scheduleProTurn();
   }
 
   void _persist(Future<void> Function() action) {
@@ -278,8 +296,11 @@ class AppState extends ChangeNotifier {
     );
     _engine = MatchEngine.create(config, playerIds, matchId: _current!.id);
     perTurnInput = config.perTurnInput;
+    _rememberProName(_current!);
+    _setupPro();
     _saveCurrent();
     notifyListeners();
+    _scheduleProTurn();
   }
 
   void throwDart(DartThrow dart) {
@@ -298,6 +319,7 @@ class AppState extends ChangeNotifier {
     _saveCurrent();
     notifyListeners();
     onlineSend?.call({'t': 'event', 'e': event.toJson()});
+    _scheduleProTurn();
   }
 
   /// X01: ganze Aufnahme als Summe eintragen.
@@ -318,6 +340,7 @@ class AppState extends ChangeNotifier {
     _saveCurrent();
     notifyListeners();
     onlineSend?.call({'t': 'event', 'e': event.toJson()});
+    _scheduleProTurn();
   }
 
   void togglePerTurnInput() {
@@ -328,8 +351,19 @@ class AppState extends ChangeNotifier {
 
   void undo() {
     if (!canUndo) return;
+    final pro = _proOpponent;
+    if (pro != null) {
+      // Aufnahmen des Profis mit zurücknehmen, dann den letzten eigenen Wurf.
+      _proTimer?.cancel();
+      final proId = pro.setup.proPlayerId;
+      while ((_current?.events.isNotEmpty ?? false) &&
+          _current!.events.last.playerId == proId) {
+        _removeLastEvent();
+      }
+    }
     _removeLastEvent();
     onlineSend?.call({'t': 'undo'});
+    _scheduleProTurn();
   }
 
   void _removeLastEvent() {
@@ -360,6 +394,10 @@ class AppState extends ChangeNotifier {
   bool get canInput {
     final e = _engine;
     if (e == null || e.isFinished) return false;
+    if (_proOpponent != null &&
+        e.currentPlayerId == _proOpponent!.setup.proPlayerId) {
+      return false;
+    }
     return !isOnline || e.currentPlayerId == onlineLocalPlayerId;
   }
 
@@ -367,6 +405,10 @@ class AppState extends ChangeNotifier {
   bool get canUndo {
     final m = _current;
     if (m == null || m.events.isEmpty) return false;
+    final pro = _proOpponent;
+    if (pro != null) {
+      return m.events.any((e) => e.playerId != pro.setup.proPlayerId);
+    }
     return !isOnline || m.events.last.playerId == onlineLocalPlayerId;
   }
 
@@ -440,6 +482,7 @@ class AppState extends ChangeNotifier {
     _matches = [..._matches, done];
     _current = null;
     _engine = null;
+    _clearPro();
     _persist(() => storage.saveMatch(done));
     _saveCurrent();
     notifyListeners();
@@ -449,8 +492,128 @@ class AppState extends ChangeNotifier {
   void abortMatch() {
     _current = null;
     _engine = null;
+    _clearPro();
     _saveCurrent();
     notifyListeners();
+  }
+
+  // ---------- Spiel gegen Profi ----------
+
+  List<ProMatch> get proMatches => List.unmodifiable(_proMatches);
+
+  ProMatch? proMatchById(String id) {
+    for (final m in _proMatches) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  ProOpponent? _proOpponent;
+  Timer? _proTimer;
+
+  /// Gesetzt, solange ein Spiel gegen einen Profi läuft.
+  ProOpponent? get proOpponent => _proOpponent;
+
+  /// Wie lange der Profi "überlegt", bevor seine Aufnahme erscheint.
+  Duration proDelay = const Duration(milliseconds: 1100);
+
+  /// Übernimmt Profi-Spiele (gleiche ID wird ersetzt). Liefert die Anzahl.
+  int importProMatches(List<ProMatch> matches) {
+    final byId = {for (final m in _proMatches) m.id: m};
+    for (final m in matches) {
+      byId[m.id] = m;
+    }
+    _proMatches = byId.values.toList();
+    final snapshot = _proMatches;
+    _persist(() => storage.saveProMatches(snapshot));
+    notifyListeners();
+    return matches.length;
+  }
+
+  void deleteProMatch(String id) {
+    _proMatches = _proMatches.where((m) => m.id != id).toList();
+    final snapshot = _proMatches;
+    _persist(() => storage.saveProMatches(snapshot));
+    notifyListeners();
+  }
+
+  /// Startet ein Spiel gegen den Profi [proIndex] aus [data].
+  /// [singleLeg]: nur dieses Leg (Index) spielen statt des ganzen Spiels.
+  void startProMatch(ProMatch data,
+      {required int proIndex, required String playerId, int? singleLeg}) {
+    final offset = singleLeg ?? 0;
+    final pro = data.players[proIndex];
+    final setup = ProGameSetup(
+      proMatchId: data.id,
+      proIndex: proIndex,
+      legOffset: offset,
+      proName: pro.name,
+      roleName: data.players[1 - proIndex].name,
+      proAverage: data.averageOf(proIndex),
+      proCheckoutPct: pro.checkoutPct,
+      matchTitle: '${data.title} · ${data.subtitle}',
+    );
+    final config = GameConfig(
+      startScore: data.startScore,
+      doubleIn: false,
+      doubleOut: data.doubleOut,
+      legsToWin: singleLeg != null ? 1 : data.legsToWin,
+      perTurnInput: perTurnInput,
+      pro: setup,
+    );
+    final proFirst = data.legs[offset].starter == proIndex;
+    startMatch(config,
+        proFirst ? [setup.proPlayerId, playerId] : [playerId, setup.proPlayerId]);
+  }
+
+  void _setupPro() {
+    _proTimer?.cancel();
+    final match = _current;
+    final setup = match?.config.pro;
+    _proOpponent = setup == null
+        ? null
+        : ProOpponent(setup, proMatchById(setup.proMatchId), seed: match!.id);
+  }
+
+  void _clearPro() {
+    _proTimer?.cancel();
+    _proTimer = null;
+    _proOpponent = null;
+  }
+
+  void _scheduleProTurn() {
+    final pro = _proOpponent;
+    final engine = _engine;
+    if (pro == null || engine is! GameEngine || engine.isFinished) return;
+    if (engine.currentPlayerId != pro.setup.proPlayerId) return;
+    if (engine.currentTurn != null) return;
+    _proTimer?.cancel();
+    _proTimer = Timer(proDelay, playProTurn);
+  }
+
+  /// Wirft die nächste Aufnahme des Profis (sofort, ohne Verzögerung).
+  void playProTurn() {
+    final pro = _proOpponent;
+    final match = _current;
+    final engine = _engine;
+    if (pro == null || match == null || engine is! GameEngine) return;
+    if (engine.isFinished || engine.currentPlayerId != pro.setup.proPlayerId) {
+      return;
+    }
+    final visit = pro.next(engine);
+    final event = GameEvent(
+      seq: match.events.length,
+      playerId: pro.setup.proPlayerId,
+      turnScore: visit.score,
+      turnDarts: visit.darts,
+      at: DateTime.now(),
+      simulated: visit.simulated,
+    );
+    engine.apply(event);
+    _current = match.copyWith(events: [...match.events, event]);
+    _saveCurrent();
+    notifyListeners();
+    _scheduleProTurn();
   }
 
   void _saveCurrent() {

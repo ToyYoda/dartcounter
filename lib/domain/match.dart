@@ -20,6 +20,9 @@ class GameEvent {
   final int? turnDarts;
   final DateTime at;
 
+  /// Spiel gegen Profi: Aufnahme wurde simuliert (keine echten Daten).
+  final bool simulated;
+
   const GameEvent({
     required this.seq,
     required this.playerId,
@@ -27,6 +30,7 @@ class GameEvent {
     this.turnScore,
     this.turnDarts,
     required this.at,
+    this.simulated = false,
   }) : assert(dart != null || turnScore != null);
 
   bool get isTurn => dart == null;
@@ -39,6 +43,7 @@ class GameEvent {
           'score': turnScore,
           'darts': turnDarts,
           'at': at.toIso8601String(),
+          if (simulated) 'sim': true,
         }
       : {
           'type': 'dart',
@@ -57,6 +62,7 @@ class GameEvent {
         turnScore: json['score'] as int,
         turnDarts: json['darts'] as int? ?? 3,
         at: at,
+        simulated: json['sim'] as bool? ?? false,
       );
     }
     return GameEvent(
