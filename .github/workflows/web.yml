@@ -1,0 +1,48 @@
+# Baut die Web-Version in der Cloud und legt sie nach docs/app/
+# (GitHub Pages: https://toyyoda.github.io/dartcounter/app/).
+# Läuft bei Push auf Branches "web/**" bzw. "claude/web-**" oder von Hand
+# (Actions → Web-Version bauen → Run workflow) und committet docs/app auf
+# denselben Branch. Nach main kommt sie wie immer per Pull Request.
+name: Web-Version bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['web/**', 'claude/web-**']
+    paths-ignore: ['docs/app/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build web --release --base-href /dartcounter/app/ --no-web-resources-cdn
+      - name: Nach docs/app kopieren
+        run: |
+          rm -rf docs/app
+          cp -r build/web docs/app
+      - name: Committen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/app
+          if git diff --cached --quiet; then
+            echo "docs/app unverändert"
+          else
+            git commit -m "Web-Version neu gebaut (${GITHUB_SHA::7})"
+            git push
+          fi
