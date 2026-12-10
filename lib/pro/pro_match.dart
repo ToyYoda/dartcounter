@@ -153,6 +153,52 @@ class ProMatch {
     return darts == 0 ? 60 : points / darts * 3;
   }
 
+  /// Korrigiert Kleinigkeiten aus fremden Quellen: Checkout-Darts, die für
+  /// das Finish nicht reichen, werden auf die kleinste mögliche Zahl gesetzt.
+  ProMatch normalized() {
+    final fixed = [
+      for (final l in legs)
+        if (l.visits.length == 2 &&
+            l.winner >= 0 &&
+            l.winner <= 1 &&
+            l.visits[l.winner].isNotEmpty)
+          ProLeg(
+            starter: l.starter,
+            winner: l.winner,
+            visits: l.visits,
+            checkoutDarts: _fixCheckoutDarts(
+                l.visits[l.winner].last, l.checkoutDarts),
+          )
+        else
+          l
+    ];
+    return ProMatch(
+      id: id,
+      event: event,
+      round: round,
+      date: date,
+      startScore: startScore,
+      doubleOut: doubleOut,
+      legsToWin: legsToWin,
+      players: players,
+      legs: fixed,
+      source: source,
+    );
+  }
+
+  int _fixCheckoutDarts(int score, int darts) {
+    final d = darts.clamp(1, 3);
+    if (Checkout.suggest(score, maxDarts: d, doubleOut: doubleOut) != null) {
+      return d;
+    }
+    for (var n = d + 1; n <= 3; n++) {
+      if (Checkout.suggest(score, maxDarts: n, doubleOut: doubleOut) != null) {
+        return n;
+      }
+    }
+    return d;
+  }
+
   /// Prüft die Daten; liefert eine Fehlermeldung oder null.
   String? validate() {
     if (players.length != 2) return 'Genau zwei Spieler nötig.';

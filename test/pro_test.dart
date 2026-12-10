@@ -92,6 +92,14 @@ void main() {
       expect(ProMatch.fromJson(json).validate(), contains('141'));
     });
 
+    test('normalized korrigiert unmögliche Checkout-Darts', () {
+      final json = sample().toJson();
+      (json['legs'] as List)[1]['checkoutDarts'] = 1;
+      final fixed = ProMatch.fromJson(json).normalized();
+      expect(fixed.legs[1].checkoutDarts, 3);
+      expect(fixed.validate(), isNull);
+    });
+
     test('Liste und Einzelspiel lassen sich lesen', () {
       final one = sample().toJson();
       expect(ProMatch.listFromJson(one), hasLength(1));

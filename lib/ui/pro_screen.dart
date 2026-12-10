@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,14 +10,33 @@ import 'game_screen.dart';
 import 'pro_edit_screen.dart';
 import 'theme.dart';
 
-/// "Spiel gegen Profi": Liste der Profi-Spiele, Import.
-class ProScreen extends StatelessWidget {
+/// "Spiel gegen Profi": Liste der Profi-Spiele, Suche, Import.
+class ProScreen extends StatefulWidget {
   const ProScreen({super.key});
+
+  @override
+  State<ProScreen> createState() => _ProScreenState();
+}
+
+class _ProScreenState extends State<ProScreen> {
+  String _query = '';
+
+  bool _matches(ProMatch m) {
+    if (_query.isEmpty) return true;
+    final hay = '${m.title} ${m.subtitle}'.toLowerCase();
+    return _query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .every(hay.contains);
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final matches = state.proMatches;
+    final all = state.proMatches;
+    final shown = all.where(_matches).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -28,14 +48,19 @@ class ProScreen extends StatelessWidget {
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const ProEditScreen())),
           ),
-          IconButton(
-            tooltip: 'Spiele importieren (JSON)',
+          PopupMenuButton<String>(
+            tooltip: 'Importieren',
             icon: const Icon(Icons.file_download),
-            onPressed: () => _import(context),
+            onSelected: (v) =>
+                v == 'file' ? _importFile(context) : _importText(context),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'file', child: Text('JSON-Datei öffnen')),
+              PopupMenuItem(value: 'text', child: Text('JSON einfügen')),
+            ],
           ),
         ],
       ),
-      body: matches.isEmpty
+      body: all.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -50,8 +75,8 @@ class ProScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     const Text(
                       'Erfasse ein Profi-Spiel (Aufnahmen beider Spieler, z. B. '
-                      'aus einer TV-Übertragung) oder importiere es als JSON. '
-                      'Du spielst dann an Stelle eines Spielers; '
+                      'aus einer TV-Übertragung) oder importiere eine '
+                      'JSON-Datei. Du spielst dann an Stelle eines Spielers; '
                       'dauert ein Leg länger als im Original, wirft der '
                       'Gegner simulierte Aufnahmen passend zu seinem Schnitt.',
                       textAlign: TextAlign.center,
@@ -70,9 +95,9 @@ class ProScreen extends StatelessWidget {
                           label: const Text('Spiel erfassen'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => _import(context),
-                          icon: const Icon(Icons.file_download),
-                          label: const Text('JSON importieren'),
+                          onPressed: () => _importFile(context),
+                          icon: const Icon(Icons.file_open),
+                          label: const Text('JSON-Datei öffnen'),
                         ),
                       ],
                     ),
@@ -80,29 +105,58 @@ class ProScreen extends StatelessWidget {
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.all(12),
+          : Column(
               children: [
-                for (final m in matches)
-                  Card(
-                    child: ListTile(
-                      title: Text(m.title),
-                      subtitle: Text(
-                          '${m.subtitle}\n${m.legScore[0]}:${m.legScore[1]} Legs'
-                          ' · Ø ${m.averageOf(0).toStringAsFixed(1)} / '
-                          '${m.averageOf(1).toStringAsFixed(1)}'),
-                      isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => ProMatchScreen(match: m))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: 'Spieler, Turnier, Jahr … '
+                          '(${all.length} Spiele)',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
                     ),
+                    onChanged: (v) => setState(() => _query = v.trim()),
                   ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: shown.length,
+                    itemBuilder: (context, i) {
+                      final m = shown[i];
+                      return Card(
+                        child: ListTile(
+                          title: Text(m.title),
+                          subtitle: Text(
+                              '${m.subtitle}\n${m.legScore[0]}:${m.legScore[1]} Legs'
+                              ' · Ø ${m.averageOf(0).toStringAsFixed(1)} / '
+                              '${m.averageOf(1).toStringAsFixed(1)}'),
+                          isThreeLine: true,
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => ProMatchScreen(match: m))),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
     );
   }
 
-  Future<void> _import(BuildContext context) async {
+  Future<void> _importFile(BuildContext context) async {
+    final file = await FilePicker.pickFile();
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return;
+    _importJson(context, utf8.decode(bytes, allowMalformed: true));
+  }
+
+  Future<void> _importText(BuildContext context) async {
     final controller = TextEditingController();
     final clip = await Clipboard.getData(Clipboard.kTextPlain);
     if (clip?.text != null && clip!.text!.trimLeft().startsWith(RegExp(r'[\[{]'))) {
@@ -136,21 +190,38 @@ class ProScreen extends StatelessWidget {
       ),
     );
     if (text == null || text.trim().isEmpty || !context.mounted) return;
+    _importJson(context, text);
+  }
+
+  /// Übernimmt alle gültigen Spiele; ungültige werden übersprungen.
+  void _importJson(BuildContext context, String text) {
     String message;
     try {
-      final matches = ProMatch.listFromJson(jsonDecode(text));
-      for (final m in matches) {
+      final parsed = ProMatch.listFromJson(jsonDecode(text));
+      final ok = <ProMatch>[];
+      String? firstError;
+      for (final raw in parsed) {
+        final m = raw.normalized();
         final error = m.validate();
-        if (error != null) throw FormatException('${m.title}: $error');
+        if (error == null) {
+          ok.add(m);
+        } else {
+          firstError ??= '${m.title}: $error';
+        }
       }
-      final n = AppScope.read(context).importProMatches(matches);
-      message = n == 1 ? '1 Spiel importiert.' : '$n Spiele importiert.';
+      if (ok.isNotEmpty) AppScope.read(context).importProMatches(ok);
+      final skipped = parsed.length - ok.length;
+      message = ok.length == 1
+          ? '1 Spiel importiert.'
+          : '${ok.length} Spiele importiert.';
+      if (skipped > 0) {
+        message += ' $skipped übersprungen ($firstError).';
+      }
     } on FormatException catch (e) {
       message = 'Import fehlgeschlagen: ${e.message}';
     } catch (e) {
       message = 'Import fehlgeschlagen: $e';
     }
-    if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
@@ -258,21 +329,26 @@ class _ProMatchScreenState extends State<ProMatchScreen> {
             ),
           const SizedBox(height: 20),
           Text('Was spielen?', style: theme.textTheme.titleMedium),
-          RadioListTile<int?>(
-            value: null,
-            groupValue: _leg,
-            onChanged: (v) => setState(() => _leg = v),
-            title: Text('Ganzes Spiel (First to ${m.legsToWin})'),
-            subtitle: Text('Original: ${m.legScore[0]}:${m.legScore[1]}'),
-          ),
-          for (var i = 0; i < m.legs.length; i++)
-            RadioListTile<int?>(
-              value: i,
-              groupValue: _leg,
-              onChanged: (v) => setState(() => _leg = v),
-              title: Text('Nur Leg ${i + 1}'),
-              subtitle: Text(_legSummary(m, i)),
+          RadioGroup<int>(
+            groupValue: _leg ?? -1,
+            onChanged: (v) =>
+                setState(() => _leg = (v == null || v < 0) ? null : v),
+            child: Column(
+              children: [
+                RadioListTile<int>(
+                  value: -1,
+                  title: Text('Ganzes Spiel (First to ${m.legsToWin} Legs)'),
+                  subtitle: Text('Original: ${m.legScore[0]}:${m.legScore[1]} Legs'),
+                ),
+                for (var i = 0; i < m.legs.length; i++)
+                  RadioListTile<int>(
+                    value: i,
+                    title: Text('Nur Leg ${i + 1}'),
+                    subtitle: Text(_legSummary(m, i)),
+                  ),
+              ],
             ),
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _playerId == null ? null : _start,
