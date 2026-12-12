@@ -8,6 +8,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../data/app_state.dart';
 import '../domain/game_config.dart';
 import '../domain/player.dart';
+import 'camera_switch.dart';
 import 'config.dart';
 import 'ice.dart';
 import 'pairing.dart';
@@ -84,6 +85,7 @@ class OnlineSession extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> _peers = {};
   final Map<String, RtcLink> _cams = {};
   bool _closed = false;
+  final CameraSwitcher _camSwitcher = CameraSwitcher();
   Future<void> _signalQueue = Future.value();
 
   static String randomCode() {
@@ -513,11 +515,8 @@ class OnlineSession extends ChangeNotifier {
       _pair?.send({'t': 'cam-cmd', 'cmd': 'switch'});
       return;
     }
-    final tracks = _local?.getVideoTracks() ?? <MediaStreamTrack>[];
-    if (tracks.isEmpty) return;
-    try {
-      await Helper.switchCamera(tracks.first);
-    } catch (_) {}
+    await _camSwitcher.toggle(_local, [if (_main != null) _main!.pc]);
+    if (kIsWeb && _local != null) localRenderer.srcObject = _local;
   }
 
   void _fail(String message) {

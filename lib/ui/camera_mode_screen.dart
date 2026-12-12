@@ -44,20 +44,10 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Kamera für ${widget.pairing.partnerName}'),
-        actions: [
-          IconButton(
-            tooltip: 'Kamera wechseln',
-            onPressed: _session.switchCamera,
-            icon: const Icon(Icons.cameraswitch),
-          ),
-          IconButton(
-            tooltip: _dimmed ? 'Vorschau zeigen' : 'Vorschau abdunkeln',
-            onPressed: () => setState(() => _dimmed = !_dimmed),
-            icon: Icon(_dimmed ? Icons.visibility : Icons.visibility_off),
-          ),
-        ],
       ),
-      body: ListenableBuilder(
+      body: SafeArea(
+        top: false,
+        child: ListenableBuilder(
         listenable: _session,
         builder: (context, _) {
           final live = _session.viewers > 0;
@@ -100,8 +90,55 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
                   ],
                 ),
               ),
+              // Große, gut antippbare Bedienknöpfe (das Handy steht oft
+              // auf einem Stativ, die Icons in der Titelleiste waren zu
+              // klein).
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(64),
+                          iconSize: 28,
+                        ),
+                        onPressed: _session.switching
+                            ? null
+                            : _session.switchCamera,
+                        icon: _session.switching
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: BoardColors.black),
+                              )
+                            : const Icon(Icons.cameraswitch),
+                        label: const Text('Kamera wechseln'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(64),
+                          iconSize: 26,
+                        ),
+                        onPressed: () => setState(() => _dimmed = !_dimmed),
+                        icon: Icon(_dimmed
+                            ? Icons.visibility
+                            : Icons.visibility_off),
+                        label: Text(_dimmed ? 'Zeigen' : 'Abdunkeln'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: Text(
                   'Richte die Kamera so aus, dass das ganze Board zu sehen '
                   'ist. Lass diesen Bildschirm offen – nach jedem Spiel '
@@ -113,6 +150,7 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
             ],
           );
         },
+        ),
       ),
     );
   }

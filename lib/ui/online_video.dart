@@ -132,7 +132,9 @@ class _RoundButton extends StatelessWidget {
         shape: const CircleBorder(),
         child: IconButton(
           onPressed: onTap,
-          icon: Icon(icon, size: 20, color: BoardColors.cream),
+          iconSize: 24,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(icon, color: BoardColors.cream),
           tooltip: null,
         ),
       ),
