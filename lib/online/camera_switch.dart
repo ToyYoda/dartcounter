@@ -5,13 +5,14 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 ///
 /// In der App erledigt das flutter_webrtc direkt. Im Browser (z. B. ein
 /// Handy, das über den Kopplungslink als Kamera dient) kennt flutter_webrtc
-/// keinen Wechsel ohne Geräte-ID; dort wird die Kamera mit der anderen
-/// Blickrichtung neu geöffnet und die neue Videospur in den Stream und in
-/// alle laufenden Verbindungen eingesetzt.
+/// keinen Wechsel ohne Geräte-ID, und `facingMode` wird verworfen, wenn der
+/// Browser sich nicht als Handy ausgibt (z. B. "Desktop-Website"). Deshalb
+/// wählt der Switcher im Browser die Kamera über ihre Geräte-ID: die
+/// nächste Kamera mit der anderen Blickrichtung (erkannt am Namen, z. B.
+/// "camera2 0, facing back" / "Rückkamera"), sonst einfach die nächste.
+/// Die neue Videospur wird in den Stream und in alle laufenden
+/// Verbindungen eingesetzt.
 class CameraSwitcher {
-  /// Aktuelle Blickrichtung (nur im Browser verfolgt).
-  String facing = 'environment';
-
   /// Gibt `true` zurück, wenn die Kamera gewechselt wurde.
   Future<bool> toggle(
     MediaStream? stream,
@@ -28,24 +29,104 @@ class CameraSwitcher {
         return false;
       }
     }
-
     final old = tracks.first;
+    final cams = await _cameras();
+    final currentId = _deviceId(old);
+    final others = cams.where((c) => c.deviceId != currentId).toList();
+    if (others.isEmpty) return false;
+    final current = cams.where((c) => c.deviceId == currentId).firstOrNull;
+    final currentBack = current == null ? null : isBackCamera(current.label);
+    MediaDeviceInfo target = others.first;
+    if (currentBack != null) {
+      target = others
+              .where((c) => isBackCamera(c.label) == !currentBack)
+              .firstOrNull ??
+          others.first;
+    } else if (current != null) {
+      // Ohne erkennbare Richtung reihum zur nächsten Kamera.
+      final i = cams.indexOf(current);
+      target = cams[(i + 1) % cams.length];
+    }
+    return _replace(stream, old, target.deviceId, currentId, connections,
+        width, height);
+  }
+
+  /// Im Browser auf die Rückkamera wechseln, falls gerade eine andere läuft
+  /// (der Browser öffnet sonst oft die Frontkamera).
+  Future<void> preferBack(
+    MediaStream? stream,
+    Iterable<RTCPeerConnection> connections, {
+    int width = 1280,
+    int height = 720,
+  }) async {
+    if (!kIsWeb) return;
+    final tracks = stream?.getVideoTracks() ?? <MediaStreamTrack>[];
+    if (stream == null || tracks.isEmpty) return;
+    final cams = await _cameras();
+    final currentId = _deviceId(tracks.first);
+    final current = cams.where((c) => c.deviceId == currentId).firstOrNull;
+    if (current == null || isBackCamera(current.label) != false) return;
+    final back = cams.where((c) => isBackCamera(c.label) == true).firstOrNull;
+    if (back == null) return;
+    await _replace(stream, tracks.first, back.deviceId, currentId,
+        connections, width, height);
+  }
+
+  /// `true` = Rückkamera, `false` = Frontkamera, `null` = unbekannt.
+  static bool? isBackCamera(String label) {
+    final l = label.toLowerCase();
+    const back = ['back', 'rear', 'environment', 'rück', 'rueck', 'hinten'];
+    const front = ['front', 'user', 'vorder', 'selfie', 'facetime'];
+    if (back.any(l.contains)) return true;
+    if (front.any(l.contains)) return false;
+    return null;
+  }
+
+  static Future<List<MediaDeviceInfo>> _cameras() async {
+    try {
+      return (await Helper.cameras)
+          .where((c) => c.deviceId.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static String? _deviceId(MediaStreamTrack track) {
+    try {
+      final id = track.getSettings()['deviceId'];
+      return id is String && id.isNotEmpty ? id : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _replace(
+    MediaStream stream,
+    MediaStreamTrack old,
+    String targetId,
+    String? fallbackId,
+    Iterable<RTCPeerConnection> connections,
+    int width,
+    int height,
+  ) async {
     final enabled = old.enabled;
-    final next = facing == 'user' ? 'environment' : 'user';
     // Handy-Browser können meist nur eine Kamera gleichzeitig öffnen,
     // deshalb die alte zuerst schließen.
     try {
       await old.stop();
     } catch (_) {}
-    var now = next;
+    var switched = true;
     MediaStreamTrack? fresh;
     try {
-      fresh = await _open(next, width, height);
+      fresh = await _open(targetId, width, height);
     } catch (_) {
-      // Keine zweite Kamera: die bisherige wieder öffnen.
+      switched = false;
+      // Die bisherige Kamera wieder öffnen.
       try {
-        fresh = await _open(facing, width, height);
-        now = facing;
+        fresh = fallbackId != null
+            ? await _open(fallbackId, width, height)
+            : await _open(null, width, height);
       } catch (_) {}
     }
     if (fresh == null) return false;
@@ -63,16 +144,15 @@ class CameraSwitcher {
         }
       } catch (_) {}
     }
-    facing = now;
-    return now == next;
+    return switched;
   }
 
   static Future<MediaStreamTrack> _open(
-      String facing, int width, int height) async {
+      String? deviceId, int width, int height) async {
     final s = await navigator.mediaDevices.getUserMedia({
       'audio': false,
       'video': {
-        'facingMode': {'exact': facing},
+        if (deviceId != null) 'deviceId': {'exact': deviceId},
         'width': width,
         'height': height,
       },

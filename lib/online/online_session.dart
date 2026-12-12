@@ -112,6 +112,7 @@ class OnlineSession extends ChangeNotifier {
               },
       });
       if (!usesCamDevice) {
+        await _camSwitcher.preferBack(_local, const []);
         localRenderer.srcObject = _local;
         hasLocalVideo = _local!.getVideoTracks().isNotEmpty;
       }
