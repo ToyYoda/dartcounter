@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'camera_switch.dart';
 import 'config.dart';
 import 'ice.dart';
 import 'pairing.dart';
@@ -33,6 +34,10 @@ class CameraSession extends ChangeNotifier {
   /// Anzahl der Hauptgeräte, die das Video gerade empfangen.
   int viewers = 0;
   bool videoOn = true;
+
+  /// Kamerawechsel läuft gerade.
+  bool switching = false;
+  final CameraSwitcher _switcher = CameraSwitcher();
 
   MediaStream? _stream;
   SignalSocket? _pair;
@@ -260,11 +265,17 @@ class CameraSession extends ChangeNotifier {
   }
 
   Future<void> switchCamera() async {
-    final tracks = _stream?.getVideoTracks() ?? <MediaStreamTrack>[];
-    if (tracks.isEmpty) return;
+    if (switching || _closed) return;
+    switching = true;
+    notifyListeners();
     try {
-      await Helper.switchCamera(tracks.first);
-    } catch (_) {}
+      await _switcher.toggle(
+          _stream, _links.values.map((l) => l.pc).toList());
+      if (kIsWeb && _stream != null) preview.srcObject = _stream;
+    } finally {
+      switching = false;
+      if (!_closed) notifyListeners();
+    }
   }
 
   void setVideo(bool on) {
