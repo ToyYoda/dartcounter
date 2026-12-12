@@ -1,3 +1,7 @@
+# RUHEND: Android/Windows werden derzeit nicht gebaut, gepflegt wird nur die
+# Web-Version (build_web.ps1). Dieses Skript bleibt für das spätere Nachziehen,
+# Anleitung in PLATTFORMEN.md.
+#
 # Einmalig ausführen im Projektordner (PowerShell):
 #   powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1
 # Voraussetzung: Flutter SDK installiert und im PATH (flutter doctor).

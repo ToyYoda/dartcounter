@@ -1,6 +1,12 @@
 # Dart Counter
 
-Kostenlose Dart-Counter-App für Windows und Android (Flutter).
+Kostenlose Dart-Counter-App (Flutter), gepflegt als **Web-Version**:
+https://toyyoda.github.io/dartcounter/app/
+
+Android und Windows werden derzeit nicht mehr gebaut (letzter Stand:
+Release v0.2). Der Code und die Ordner `android/` und `windows/` bleiben
+erhalten. Wie man die Web-Version baut und wie man Android/Windows später
+wieder nachzieht, steht in [PLATTFORMEN.md](PLATTFORMEN.md).
 
 ## Funktionen (Version 0.1)
 - 301 / 501, Double-In und Double-Out jeweils optional, "First to N Legs"
@@ -25,19 +31,22 @@ Kostenlose Dart-Counter-App für Windows und Android (Flutter).
   nicht, kommerzielle Anbieter verbieten das Weitergeben.
 
 ## Einrichten
-1. Flutter installieren: https://docs.flutter.dev/get-started/install/windows
-   (für Windows-Builds: Visual Studio mit "Desktop development with C++";
-   für Android: Android Studio / Android SDK).
-2. Im Projektordner: `powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1`
-   (erzeugt die Plattform-Ordner, führt Tests aus und baut die Windows-App).
-3. Android-APK: `flutter build apk --release` → `build\app\outputs\flutter-apk\app-release.apk`
+1. Flutter (stable) installieren: https://docs.flutter.dev/get-started/install
+2. `flutter pub get` und `flutter test`
+3. Web-Version bauen: `powershell -ExecutionPolicy Bypass -File build_web.ps1`
+   (oder in der Cloud über die GitHub Action, siehe
+   [PLATTFORMEN.md](PLATTFORMEN.md)). Zum Ausprobieren: `flutter run -d chrome`.
+
+Android/Windows: siehe [PLATTFORMEN.md](PLATTFORMEN.md), Abschnitt
+„Android oder Windows später wieder nachziehen“.
 
 ## Architektur
 - `lib/domain/` – reine Spiellogik ohne Flutter (testbar).
   Ein Spiel ist nur eine Liste von Wurf-Ereignissen (`GameEvent`);
   `GameEngine.replay` berechnet daraus den Stand. Das ist die Grundlage
   für den späteren Online-Modus: Geräte tauschen nur Ereignisse aus.
-- `lib/data/` – Speicherung als JSON im App-Datenordner, App-Zustand.
+- `lib/data/` – App-Zustand; `lib/platform/json_store*.dart` speichert JSON
+  im Browser (localStorage) bzw. auf Android/Windows im App-Datenordner.
 - `lib/ui/` – Oberfläche (Start, Spieler, Neues Spiel, Spiel, Statistik).
 
 ## Später: Online mit Kamera
