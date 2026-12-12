@@ -77,6 +77,7 @@ class CameraSession extends ChangeNotifier {
           'height': 720,
         },
       });
+      await _switcher.preferBack(_stream, const []);
       preview.srcObject = _stream;
     } catch (_) {
       error = 'Kamera nicht verfügbar. Bitte den Kamerazugriff für die App '
