@@ -10,6 +10,7 @@ import '../domain/game_config.dart';
 import '../domain/game_engine.dart';
 import '../domain/match.dart';
 import '../domain/match_engine.dart';
+import '../domain/turn_history.dart';
 import '../online/online_session.dart';
 import 'app_scope.dart';
 import 'custom_mode_screen.dart';
@@ -105,14 +106,19 @@ class _GameScreenState extends State<GameScreen> {
         x01 != null && state.perTurnInput && engine.dartsInCurrentTurn == 0;
 
     Widget input;
+    // Gerade nicht am Zug: der Eingabebereich zeigt den Spielverlauf und
+    // bekommt dafür eine feste Höhe statt der Tasten.
+    var waiting = false;
     // Tastenreihen des Eingabefelds (für die Tastengröße).
     var padRows = 0;
     double padExtra = 0;
     if (engine.isFinished) {
       input = _WinnerPanel(state: state, engine: engine);
     } else if (!state.canInput) {
+      waiting = true;
       input = _WaitingPanel(
-        name: state.nameOf(engine.currentPlayerId),
+        state: state,
+        engine: engine,
         onUndo: canUndo ? state.undo : null,
       );
     } else if (perTurn) {
@@ -218,13 +224,15 @@ class _GameScreenState extends State<GameScreen> {
                   const VerticalDivider(width: 1),
                   Expanded(
                     flex: constraints.maxWidth >= 900 ? 2 : 4,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: SingleChildScrollView(
-                            child: sized(input, share: 1)),
-                      ),
-                    ),
+                    child: waiting
+                        ? input
+                        : Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: SingleChildScrollView(
+                                  child: sized(input, share: 1)),
+                            ),
+                          ),
                   ),
                 ],
               );
@@ -239,8 +247,15 @@ class _GameScreenState extends State<GameScreen> {
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 720),
-                    child: sized(input,
-                        share: session != null ? 0.45 : 0.58),
+                    child: waiting
+                        // Gleich viel Platz wie sonst das Tastenfeld.
+                        ? SizedBox(
+                            height: constraints.maxHeight *
+                                (session != null ? 0.40 : 0.45),
+                            child: input,
+                          )
+                        : sized(input,
+                            share: session != null ? 0.45 : 0.58),
                   ),
                 ),
               ],
@@ -1232,36 +1247,171 @@ Future<void> _editAndRematch(BuildContext context, Match match) async {
 }
 
 /// Online: Der Gegner ist am Zug.
+/// Wird gezeigt, wenn auf diesem Gerät gerade niemand werfen darf (online
+/// der Gegner, gegen den Profi dessen Aufnahme): statt der Tasten steht dort
+/// der Spielverlauf, Aufnahme für Aufnahme, die neueste oben.
 class _WaitingPanel extends StatelessWidget {
-  final String name;
+  final AppState state;
+  final MatchEngine engine;
   final VoidCallback? onUndo;
 
-  const _WaitingPanel({required this.name, required this.onUndo});
+  const _WaitingPanel(
+      {required this.state, required this.engine, required this.onUndo});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final current = engine.currentPlayerId;
+    final entries = turnHistoryOf(engine).reversed.toList();
+    final multiLeg = entries.any((e) => e.legIndex > 0);
+
+    final rows = <Widget>[];
+    for (var i = 0; i < entries.length; i++) {
+      final e = entries[i];
+      if (multiLeg && (i == 0 || entries[i - 1].legIndex != e.legIndex)) {
+        rows.add(_LegLabel(index: e.legIndex));
+      }
+      rows.add(_HistoryRow(
+        entry: e,
+        name: state.nameOf(e.playerId),
+        atBoard: e.playerId == current,
+      ));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+          child: Row(
+            children: [
+              const Icon(Icons.hourglass_top,
+                  color: BoardColors.gold, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('${state.nameOf(current)} ist am Board',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium),
+              ),
+              if (onUndo != null)
+                TextButton.icon(
+                  onPressed: onUndo,
+                  icon: const Icon(Icons.undo, size: 18),
+                  label: const Text('Mein Wurf'),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: entries.isEmpty
+              ? Center(
+                  child: Text('Die Würfe erscheinen hier automatisch.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium),
+                )
+              : ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  children: rows,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LegLabel extends StatelessWidget {
+  final int index;
+
+  const _LegLabel({required this.index});
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: Text('LEG ${index + 1}',
+          style: const TextStyle(
+              color: BoardColors.metal,
+              fontSize: 11,
+              letterSpacing: 1.5,
+              fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  final TurnHistoryEntry entry;
+  final String name;
+  final bool atBoard;
+
+  const _HistoryRow(
+      {required this.entry, required this.name, required this.atBoard});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final String darts;
+    if (e.enteredDarts != null) {
+      darts = e.enteredDarts == 1 ? '1 Dart' : '${e.enteredDarts} Darts';
+    } else {
+      darts = [
+        for (var i = 0; i < 3; i++)
+          if (i < e.darts.length)
+            e.darts[i].label
+          else if (e.running)
+            '–'
+      ].join('   ');
+    }
+    final scoreColor = e.bust
+        ? BoardColors.red
+        : e.won
+            ? BoardColors.gold
+            : BoardColors.cream;
+
+    return Container(
+      color: e.running ? BoardColors.surfaceActive : null,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      child: Row(
         children: [
-          const Icon(Icons.hourglass_top, color: BoardColors.gold, size: 36),
-          const SizedBox(height: 8),
-          Text('$name ist am Board',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          Text('Die Würfe erscheinen hier automatisch.',
-              textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-          if (onUndo != null) ...[
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: onUndo,
-              icon: const Icon(Icons.undo),
-              label: const Text('Meinen letzten Wurf rückgängig'),
-            ),
-          ],
+          Expanded(
+            flex: 3,
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: atBoard ? BoardColors.gold : BoardColors.creamDim,
+                    fontSize: 14)),
+          ),
+          Expanded(
+            flex: 4,
+            child: Text(darts + (e.simulated ? '  (sim.)' : ''),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: BoardColors.cream,
+                    fontSize: 14,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+          SizedBox(
+            width: 64,
+            child: Text(e.score,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                    fontFamily: BoardColors.numberFont,
+                    color: scoreColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600)),
+          ),
+          SizedBox(
+            width: 84,
+            child: Text(e.note ?? '',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: BoardColors.creamDim, fontSize: 12)),
+          ),
         ],
       ),
     );
