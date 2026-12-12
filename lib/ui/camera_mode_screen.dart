@@ -98,7 +98,6 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      flex: 3,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(64),
@@ -116,22 +115,32 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
                                     color: BoardColors.black),
                               )
                             : const Icon(Icons.cameraswitch),
-                        label: const Text('Kamera wechseln'),
+                        label: const Text('Kamera wechseln',
+                            maxLines: 1, softWrap: false),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(64),
-                          iconSize: 26,
+                    // Nebenfunktion: quadratischer Knopf nur mit Symbol.
+                    SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: Tooltip(
+                        message: _dimmed
+                            ? 'Vorschau zeigen'
+                            : 'Vorschau abdunkeln',
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(64, 64),
+                          ),
+                          onPressed: () =>
+                              setState(() => _dimmed = !_dimmed),
+                          child: Icon(
+                              _dimmed
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
+                              size: 28),
                         ),
-                        onPressed: () => setState(() => _dimmed = !_dimmed),
-                        icon: Icon(_dimmed
-                            ? Icons.visibility
-                            : Icons.visibility_off),
-                        label: Text(_dimmed ? 'Zeigen' : 'Abdunkeln'),
                       ),
                     ),
                   ],
