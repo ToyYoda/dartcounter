@@ -15,6 +15,9 @@ import 'pairing_screen.dart';
 import 'players_screen.dart';
 import 'theme.dart';
 
+/// Gut lesbares Rot für Hinweise auf dunklem Grund.
+const _hintRed = Color(0xFFEF8A80);
+
 /// Online spielen: Raum erstellen oder mit Code beitreten.
 class OnlineScreen extends StatefulWidget {
   const OnlineScreen({super.key});
@@ -32,7 +35,14 @@ class _OnlineScreenState extends State<OnlineScreen> {
   late CricketScoring _scoring;
   late int _legsToWin;
   final _codeController = TextEditingController();
+  final _scroll = ScrollController();
   bool _init = false;
+
+  /// Nach einem Klick ohne Spielerwahl: Spielerbereich hervorheben.
+  bool _needPlayerHint = false;
+
+  /// Nach einem Klick mit zu kurzem Code: Fehler am Codefeld zeigen.
+  bool _needCodeHint = false;
 
   /// Gekoppeltes Kamera-Gerät für dieses Spiel nutzen.
   bool _useCamDevice = true;
@@ -76,6 +86,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
   @override
   void dispose() {
     _codeController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -89,6 +100,42 @@ class _OnlineScreenState extends State<OnlineScreen> {
   void _open(OnlineSession session) {
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => OnlineRoomScreen(session: session)));
+  }
+
+  /// Weist darauf hin, dass zuerst ein Spieler gewählt werden muss.
+  void _askForPlayer(bool noPlayers) {
+    setState(() => _needPlayerHint = true);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(noPlayers
+            ? 'Lege zuerst oben einen Spieler an, damit dein Gegner weiß, '
+                'gegen wen er spielt.'
+            : 'Wähle zuerst oben aus, als wer du spielst.'),
+      ));
+  }
+
+  void _selectMe(String id) => setState(() {
+        _meId = id;
+        _needPlayerHint = false;
+      });
+
+  void _tryCreate(Player? me, bool noPlayers) {
+    if (me == null) return _askForPlayer(noPlayers);
+    _create(me);
+  }
+
+  void _tryJoin(Player? me, bool noPlayers) {
+    if (me == null) return _askForPlayer(noPlayers);
+    if (_codeController.text.trim().length < 4) {
+      setState(() => _needCodeHint = true);
+      return;
+    }
+    _join(me);
   }
 
   void _create(Player me) {
@@ -132,6 +179,11 @@ class _OnlineScreenState extends State<OnlineScreen> {
     final me = _me(players);
     final theme = Theme.of(context);
     final configured = !signalingUrl.contains('CHANGE-ME');
+    final noPlayers = players.isEmpty;
+    final codeOk = _codeController.text.trim().length >= 4;
+    final canJoin = configured && me != null && codeOk;
+    final playerHintColor =
+        _needPlayerHint ? _hintRed : BoardColors.gold;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Online spielen')),
@@ -139,6 +191,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(
+            controller: _scroll,
             padding: const EdgeInsets.all(16),
             children: [
               if (!configured)
@@ -152,12 +205,40 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   ),
                 ),
               Text('Ich spiele als', style: theme.textTheme.titleMedium),
+              if (me == null) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(
+                        _needPlayerHint
+                            ? Icons.error_outline
+                            : Icons.info_outline,
+                        size: 18,
+                        color: playerHintColor),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        noPlayers
+                            ? 'Lege einen Spieler an, um online zu spielen.'
+                            : 'Tippe auf deinen Namen, um online zu spielen.',
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: playerHintColor),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               if (players.isEmpty)
                 OutlinedButton.icon(
+                  style: _needPlayerHint
+                      ? OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                              color: _hintRed, width: 2))
+                      : null,
                   onPressed: () async {
                     final p = await addPlayerDialog(context);
-                    if (p != null) setState(() => _meId = p.id);
+                    if (p != null) _selectMe(p.id);
                   },
                   icon: const Icon(Icons.person_add),
                   label: const Text('Spieler anlegen'),
@@ -171,7 +252,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
                       ChoiceChip(
                         label: Text(p.name),
                         selected: p.id == _meId,
-                        onSelected: (_) => setState(() => _meId = p.id),
+                        onSelected: (_) => _selectMe(p.id),
                       ),
                   ],
                 ),
@@ -255,15 +336,25 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   ],
                 ),
               ),
-              FilledButton.icon(
-                onPressed:
-                    me == null || !configured ? null : () => _create(me),
-                icon: const Icon(Icons.add_link),
-                label: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Raum erstellen'),
+              if (configured && me != null)
+                FilledButton.icon(
+                  onPressed: () => _create(me),
+                  icon: const Icon(Icons.add_link),
+                  label: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Raum erstellen'),
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed:
+                      configured ? () => _tryCreate(me, noPlayers) : null,
+                  icon: const Icon(Icons.add_link),
+                  label: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Raum erstellen'),
+                  ),
                 ),
-              ),
               const Divider(height: 40),
               Text('Einem Spiel beitreten', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
@@ -274,25 +365,41 @@ class _OnlineScreenState extends State<OnlineScreen> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
                 ],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Raumcode',
-                  border: OutlineInputBorder(),
+                  helperText: 'Den Code bekommst du vom Ersteller des Spiels.',
+                  errorText: _needCodeHint && !codeOk
+                      ? 'Der Code hat mindestens 4 Zeichen.'
+                      : null,
+                  border: const OutlineInputBorder(),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(() => _needCodeHint = false),
+                onSubmitted: (_) {
+                  if (configured) _tryJoin(me, noPlayers);
+                },
               ),
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: me == null ||
-                        !configured ||
-                        _codeController.text.trim().length < 4
-                    ? null
-                    : () => _join(me),
-                icon: const Icon(Icons.login),
-                label: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Beitreten'),
+              // Bereit: goldener Button wie „Raum erstellen“. Sonst dezent,
+              // aber klickbar, damit ein Tipp erklärt, was noch fehlt.
+              if (canJoin)
+                FilledButton.icon(
+                  onPressed: () => _join(me!),
+                  icon: const Icon(Icons.login),
+                  label: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Beitreten'),
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed:
+                      configured ? () => _tryJoin(me, noPlayers) : null,
+                  icon: const Icon(Icons.login),
+                  label: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Beitreten'),
+                  ),
                 ),
-              ),
               const SizedBox(height: 16),
               Text(
                 'Spiel-Einstellungen legt der Ersteller fest. Video und Würfe '
