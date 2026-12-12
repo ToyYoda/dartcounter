@@ -38,6 +38,13 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
     super.dispose();
   }
 
+  Future<void> _switchCamera() async {
+    final ok = await _session.switchCamera();
+    if (ok || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Kamera konnte nicht gewechselt werden.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -105,7 +112,7 @@ class _CameraModeScreenState extends State<CameraModeScreen> {
                         ),
                         onPressed: _session.switching
                             ? null
-                            : _session.switchCamera,
+                            : _switchCamera,
                         icon: _session.switching
                             ? const SizedBox(
                                 width: 24,

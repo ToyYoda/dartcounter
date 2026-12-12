@@ -264,14 +264,16 @@ class CameraSession extends ChangeNotifier {
     await link?.close();
   }
 
-  Future<void> switchCamera() async {
-    if (switching || _closed) return;
+  /// Gibt `false` zurück, wenn der Wechsel nicht geklappt hat.
+  Future<bool> switchCamera() async {
+    if (switching || _closed) return true;
     switching = true;
     notifyListeners();
     try {
-      await _switcher.toggle(
+      final ok = await _switcher.toggle(
           _stream, _links.values.map((l) => l.pc).toList());
-      if (kIsWeb && _stream != null) preview.srcObject = _stream;
+      if (kIsWeb && _stream != null && !_closed) preview.srcObject = _stream;
+      return ok;
     } finally {
       switching = false;
       if (!_closed) notifyListeners();
