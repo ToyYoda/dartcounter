@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
@@ -186,6 +188,22 @@ class _GameScreenState extends State<GameScreen> {
               tooltip: 'Regeln',
               onPressed: () => showRulesDialog(context, custom.rules),
               icon: const Icon(Icons.info_outline),
+            ),
+          // Online: Modus des Gegners auf diesem Gerät übernehmen.
+          if (custom != null &&
+              state.isOnline &&
+              !_hasExactMode(state, custom.rules))
+            IconButton(
+              tooltip: 'Modus speichern',
+              onPressed: () {
+                state.saveCustomMode(custom.rules, custom.rules.description);
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(
+                      content: Text('„${custom.rules.name}“ gespeichert. '
+                          'Du findest ihn unter „Eigener Modus“.')));
+              },
+              icon: const Icon(Icons.bookmark_add_outlined),
             ),
           if (x01 != null)
             IconButton(
@@ -675,6 +693,12 @@ class _CricketBoard extends StatelessWidget {
 // ---------------------------------------------------------------- Eigener Modus
 
 /// Zeigt die Regeln eines eigenen Modus.
+/// Ist genau dieser Modus (gleiche Regeln) schon gespeichert?
+bool _hasExactMode(AppState state, CustomRules rules) {
+  final raw = jsonEncode(rules.toJson());
+  return state.customModes.any((m) => jsonEncode(m.rules.toJson()) == raw);
+}
+
 Future<void> showRulesDialog(BuildContext context, CustomRules rules) =>
     showDialog<void>(
       context: context,

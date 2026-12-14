@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dartcounter/domain/custom_engine.dart';
 import 'package:dartcounter/domain/custom_rules.dart';
 import 'package:dartcounter/domain/dart_throw.dart';
@@ -281,5 +283,50 @@ void main() {
       'win': 'false',
     });
     expect(explicit.targetVars, ['feld']);
+  });
+
+  test('Online: Gast spielt mit übertragenen Regeln synchron', () {
+    final host = GameConfig(
+      mode: GameMode.custom,
+      legsToWin: 2,
+      customRules: CustomRules.fromJson({
+        'name': 'Zufallsjagd',
+        'description': 'Triff das Zufallsfeld',
+        'vars': {'target': 0, 'score': 0},
+        'targets': ['target'],
+        'onTurnStart': [
+          {'set': {'target': 'random(1, 20)'}}
+        ],
+        'onDart': [
+          {'if': 'dart.segment == target', 'set': {'score': 'score + 1'}}
+        ],
+        'win': 'score >= 3',
+      }),
+    );
+    // So wie beim Start-Signal: Einstellungen als JSON übers Netz.
+    final wire = jsonDecode(jsonEncode({'config': host.toJson()}));
+    final guest =
+        GameConfig.fromJson(Map<String, dynamic>.from(wire['config'] as Map));
+    expect(guest.isCustom, isTrue);
+    expect(jsonEncode(guest.customRules!.toJson()),
+        jsonEncode(host.customRules!.toJson()));
+
+    final a = MatchEngine.create(host, ['h', 'g'], matchId: 'm-42')
+        as CustomEngine;
+    final b = MatchEngine.create(guest, ['h', 'g'], matchId: 'm-42')
+        as CustomEngine;
+    for (var i = 0; i < 60 && !a.isFinished; i++) {
+      // Wer am Zug ist, wirft auf sein aktuelles Ziel; beide Geräte
+      // bekommen denselben Wurf.
+      final t = a.values[a.currentPlayerId]!['target']!.toInt();
+      final dart = i % 2 == 0 ? DartThrow(t, 1) : miss;
+      expect(b.currentPlayerId, a.currentPlayerId);
+      expect(b.targetsOf(b.currentPlayerId), a.targetsOf(a.currentPlayerId));
+      a.throwDart(dart);
+      b.throwDart(dart);
+    }
+    expect(a.isFinished, isTrue);
+    expect(b.winnerId, a.winnerId);
+    expect(b.values, a.values);
   });
 }
