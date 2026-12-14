@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dart Counter – kostenloser Steeldart-Zähler für Android und Windows</title>
-<meta name="description" content="Kostenloser Dart-Counter für 301/501, Cricket, eigene Spielmodi per KI, Online-Spiele mit Video, Trainingsspiele und Langzeitstatistik. Für Android und Windows.">
-<meta name="theme-color" content="#111111">
+<title>Dart Counter – kostenloser Steeldart-Zähler im Browser</title>
+<meta name="description" content="Kostenloser Dart-Counter für 301/501, Cricket, eigene Spielmodi per KI, Online-Spiele mit Video, Trainingsspiele und Langzeitstatistik. Direkt im Browser.">
+<meta name="theme-color" content="#080F13">
 <meta property="og:title" content="Dart Counter">
 <meta property="og:description" content="Kostenloser Steeldart-Zähler mit Training, Statistik, Online-Spiel und eigenen Spielmodi.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23C9A24A' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%231E7A46'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23B3261E'/%3E%3C/svg%3E">
@@ -16,10 +16,10 @@
 @font-face { font-family: Inter; src: url(fonts/Inter-SemiBold.ttf) format('truetype'); font-weight: 600; font-display: swap; }
 
 :root {
-  --black: #111111; --soft: #161513; --surface: #1A1916; --surface2: #1F1D18;
-  --line: #2B2924; --key: #34312A; --cream: #EDE6D6; --dim: #A39C8C;
-  --red: #B3261E; --green: #1E7A46; --gold: #C9A24A; --gold-soft: rgba(201,162,74,.14);
-  --serif: Fraunces, Georgia, serif; --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --black: #080F13; --soft: #101B21; --surface: #14232B; --surface2: #293025;
+  --line: #2B4049; --key: #405761; --cream: #F6F6EF; --dim: #B1C4CB;
+  --red: #D63443; --green: #00986E; --gold: #FFCA45; --gold-soft: rgba(255,202,69,.14);
+  --serif: var(--sans); --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -35,7 +35,7 @@ h3 { font-size: 22px; font-weight: 600; }
 .rule { height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: .5; border: 0; margin: 0; }
 
 /* Navigation */
-nav { position: sticky; top: 0; z-index: 10; background: rgba(17,17,17,.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+nav { position: sticky; top: 0; z-index: 10; background: rgba(8,15,19,.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 800 18px/1 var(--serif); letter-spacing: .12em; color: var(--cream); }
 .brand:hover { text-decoration: none; }
@@ -48,20 +48,20 @@ nav .links a:hover { color: var(--cream); text-decoration: none; }
 .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px; font: 600 16px/1 var(--sans); border: 1px solid var(--key); color: var(--cream); background: var(--surface); transition: transform .15s, border-color .15s, background .15s; cursor: pointer; }
 .btn:hover { text-decoration: none; border-color: var(--gold); transform: translateY(-1px); }
 .btn.primary { background: var(--gold); color: var(--black); border-color: var(--gold); }
-.btn.primary:hover { background: #d7b25c; }
+.btn.primary:hover { background: #ffdd84; }
 .btn small { font-weight: 400; opacity: .7; }
 .btn svg { width: 18px; height: 18px; flex: none; }
 
 /* Hero */
-.hero { position: relative; overflow: hidden; background: radial-gradient(ellipse at 70% 30%, #1C1A16 0%, var(--black) 62%); }
+.hero { position: relative; overflow: hidden; background: radial-gradient(ellipse at 70% 30%, #116454 0%, var(--black) 62%); }
 .hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; padding-top: 88px; padding-bottom: 96px; }
 .hero h1 { font-size: clamp(48px, 7vw, 88px); font-weight: 800; letter-spacing: -.02em; margin: 18px 0 20px; }
-.hero h1 em { font-style: normal; color: var(--gold); }
+.hero h1 em { font-style: italic; color: var(--gold); }
 .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 32px 0 18px; }
 .hero .meta { color: var(--dim); font-size: 14px; }
 .stage { position: relative; aspect-ratio: 1; max-width: 500px; justify-self: center; width: 100%; }
 .stage svg.board { width: 100%; height: 100%; filter: drop-shadow(0 30px 60px rgba(0,0,0,.7)); }
-.float { position: absolute; background: rgba(26,25,22,.94); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; box-shadow: 0 20px 40px rgba(0,0,0,.5); }
+.float { position: absolute; background: rgba(20,35,43,.94); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; box-shadow: 0 20px 40px rgba(0,0,0,.5); }
 .float .k { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 .float .v { font: 800 34px/1.1 var(--serif); color: var(--gold); }
 .float .s { font-size: 13px; color: var(--cream); }
@@ -140,18 +140,29 @@ textarea { min-height: 150px; resize: vertical; }
 
 footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--dim); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; }
+html { scroll-padding-top: 76px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+@media (max-width: 480px) {
+  nav .wrap { gap: 8px; padding-inline: 14px; }
+  .brand { letter-spacing: 0; font-size: 15px; }
+  .hero .btn { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 </style>
 </head>
 <body>
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="#"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#111" stroke="#4A463D"/><circle cx="16" cy="16" r="11" fill="none" stroke="#C9A24A" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="#1E7A46"/><circle cx="16" cy="16" r="2" fill="#B3261E"/></svg>DART COUNTER</a>
+    <a class="brand" href="#"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#111" stroke="#4A463D"/><circle cx="16" cy="16" r="11" fill="none" stroke="#FFCA45" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="#00986E"/><circle cx="16" cy="16" r="2" fill="#D63443"/></svg>DART COUNTER</a>
     <div class="links">
       <a href="#features">Funktionen</a>
       <a href="#training">Training</a>
       <a href="#download">Download</a>
-      <a href="#feedback" class="cta">Feedback</a>
+      <a href="app/" class="cta">App öffnen</a>
     </div>
   </div>
 </nav>
@@ -311,7 +322,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
         <label>Gerät
           <select name="platform">
             <option value="">bitte wählen</option>
-            <option>Android</option><option>Windows</option><option>Beides</option><option>Sonstiges</option>
+            <option>Web</option><option>Android</option><option>Windows</option><option>Beides</option><option>Sonstiges</option>
           </select>
         </label>
         <label>Name (optional)
@@ -337,7 +348,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
 // Dartscheibe als SVG zeichnen (Maße in mm, Doppel-Außenkante = 170).
 (function () {
   const order = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
-  const c = { black: '#111111', cream: '#EDE6D6', red: '#B3261E', green: '#1E7A46', wire: 'rgba(163,156,140,.6)', gold: '#C9A24A' };
+  const c = { black: '#080F13', cream: '#F6F6EF', red: '#D63443', green: '#00986E', wire: 'rgba(163,156,140,.6)', gold: '#FFCA45' };
   const svg = document.getElementById('board');
   const ns = 'http://www.w3.org/2000/svg';
   const add = (tag, attrs, parent = svg) => {
@@ -364,7 +375,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: 
     const a = -Math.PI / 2 + i * seg;
     const t = add('text', {
       x: (184 * Math.cos(a)).toFixed(1), y: (184 * Math.sin(a)).toFixed(1),
-      fill: order[i] === target.n ? c.gold : '#A39C8C', 'font-family': 'Inter, sans-serif', 'font-weight': 600, 'font-size': 17,
+      fill: order[i] === target.n ? c.gold : '#B1C4CB', 'font-family': 'Inter, sans-serif', 'font-weight': 600, 'font-size': 17,
       'text-anchor': 'middle', 'dominant-baseline': 'central',
       transform: `rotate(${(a * 180 / Math.PI + 90).toFixed(1)} ${(184 * Math.cos(a)).toFixed(1)} ${(184 * Math.sin(a)).toFixed(1)})`,
     });
