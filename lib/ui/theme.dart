@@ -1,27 +1,27 @@
 import 'package:flutter/material.dart';
 
-/// Design "Steeldart Premium": Schwarz, Messing, Serifen-Ziffern.
+/// Design "Steeldart Premium": Petrol, Amber und kräftige Ziffern.
 class BoardColors {
   BoardColors._();
 
-  static const black = Color(0xFF111111);
-  static const blackSoft = Color(0xFF161513);
-  static const surface = Color(0xFF1A1916);
-  static const surfaceActive = Color(0xFF1F1D18);
-  static const line = Color(0xFF2B2924);
-  static const keyLine = Color(0xFF34312A);
-  static const cream = Color(0xFFEDE6D6);
-  static const creamDim = Color(0xFFA39C8C);
-  static const red = Color(0xFFB3261E);
+  static const black = Color(0xFF080F13);
+  static const blackSoft = Color(0xFF101B21);
+  static const surface = Color(0xFF14232B);
+  static const surfaceActive = Color(0xFF293025);
+  static const line = Color(0xFF2B4049);
+  static const keyLine = Color(0xFF405761);
+  static const cream = Color(0xFFF6F6EF);
+  static const creamDim = Color(0xFFB1C4CB);
+  static const red = Color(0xFFD63443);
   static const redDark = Color(0xFF5C1A15);
-  static const green = Color(0xFF1E7A46);
+  static const green = Color(0xFF00986E);
   static const greenDark = Color(0xFF14512F);
-  static const metal = Color(0xFFA39C8C);
-  static const metalDark = Color(0xFF4A463D);
-  static const gold = Color(0xFFC9A24A);
+  static const metal = Color(0xFFB1C4CB);
+  static const metalDark = Color(0xFF59717C);
+  static const gold = Color(0xFFFFCA45);
 
   /// Schrift für Ziffern und Überschriften.
-  static const numberFont = 'Fraunces';
+  static const numberFont = bodyFont;
   static const bodyFont = 'Inter';
 }
 
@@ -43,13 +43,13 @@ class DartTheme {
       onTertiary: BoardColors.black,
       tertiaryContainer: Color(0xFF5A4517),
       onTertiaryContainer: BoardColors.cream,
-      error: BoardColors.red,
-      onError: Colors.white,
+      error: Color(0xFFFF939A),
+      onError: BoardColors.black,
       surface: BoardColors.blackSoft,
       onSurface: BoardColors.cream,
       onSurfaceVariant: BoardColors.creamDim,
       outline: BoardColors.metalDark,
-      outlineVariant: Color(0xFF3A3A3A),
+      outlineVariant: Color(0xFF344A53),
       surfaceContainerHighest: BoardColors.surface,
     );
 
@@ -66,6 +66,8 @@ class DartTheme {
     );
 
     return base.copyWith(
+      focusColor: BoardColors.gold.withValues(alpha: 0.22),
+      hoverColor: Colors.white.withValues(alpha: 0.07),
       textTheme: text.copyWith(
         displayMedium: text.displayMedium?.copyWith(
             fontFamily: BoardColors.numberFont,
@@ -74,7 +76,7 @@ class DartTheme {
         headlineMedium: text.headlineMedium?.copyWith(
             fontFamily: BoardColors.numberFont,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1),
+            letterSpacing: -0.6),
         headlineSmall: text.headlineSmall?.copyWith(
             fontFamily: BoardColors.numberFont, fontWeight: FontWeight.w600),
         titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
@@ -172,7 +174,7 @@ class BoardBackground extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(0, -0.6),
           radius: 1.3,
-          colors: [Color(0xFF1C1A16), BoardColors.black],
+          colors: [Color(0xFF123536), BoardColors.black],
         ),
       ),
       child: child,
