@@ -11,7 +11,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Kostenloser Dart-Counter: X01, Cricket, Training, Statistiken und Online-Spiel mit Video – direkt im Browser.">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#080F13">
 
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,19 +23,22 @@
   <title>Dart Counter</title>
   <link rel="manifest" href="manifest.json">
   <style>
-    html, body { margin: 0; height: 100%; background: #111; }
+    html, body { margin: 0; height: 100%; background: radial-gradient(circle at center, #103939, #080F13 70%); }
     #loading {
       position: fixed; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 18px;
-      color: #C9A24A; font: 600 14px/1.4 system-ui, sans-serif;
+      color: #FFCA45; font: 600 14px/1.4 system-ui, sans-serif;
       letter-spacing: .12em; text-transform: uppercase;
     }
     #loading img { width: 72px; height: 72px; animation: pulse 1.4s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; transform: scale(.94); } }
+    @media (prefers-reduced-motion: reduce) {
+      #loading img { animation: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="loading"><img src="icons/Icon-192.png" alt="">Dart Counter lädt …</div>
+  <div id="loading" role="status"><img src="icons/Icon-192.png" alt="">Dart Counter lädt …</div>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('loading');
