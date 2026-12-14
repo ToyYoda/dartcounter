@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../data/app_state.dart';
+import '../domain/custom_rules.dart';
 import '../domain/game_config.dart';
 import '../domain/player.dart';
 import '../online/config.dart';
@@ -10,6 +13,7 @@ import '../online/online_session.dart';
 import '../online/pairing.dart';
 import 'camera_mode_screen.dart';
 import 'app_scope.dart';
+import 'custom_mode_screen.dart';
 import 'game_screen.dart';
 import 'pairing_screen.dart';
 import 'players_screen.dart';
@@ -34,6 +38,13 @@ class _OnlineScreenState extends State<OnlineScreen> {
   late bool _doubleOut;
   late CricketScoring _scoring;
   late int _legsToWin;
+
+  /// Eigener Modus: gewählte Regeln (werden beim Start an den Gegner
+  /// geschickt, er braucht den Modus nicht gespeichert zu haben).
+  CustomRules? _customRules;
+
+  /// Nach einem Klick ohne gewählten eigenen Modus: Hinweis zeigen.
+  bool _needModeHint = false;
   final _codeController = TextEditingController();
   final _scroll = ScrollController();
   bool _init = false;
@@ -58,8 +69,9 @@ class _OnlineScreenState extends State<OnlineScreen> {
     super.didChangeDependencies();
     if (_init) return;
     final last = AppScope.read(context).lastConfig;
-    // Eigene Modi gibt es online noch nicht.
-    _mode = last.mode == GameMode.custom ? GameMode.x01 : last.mode;
+    _mode = last.mode;
+    _customRules = last.customRules;
+    if (_mode == GameMode.custom && _customRules == null) _mode = GameMode.x01;
     _startScore = last.startScore;
     _doubleIn = last.doubleIn;
     _doubleOut = last.doubleOut;
@@ -124,8 +136,14 @@ class _OnlineScreenState extends State<OnlineScreen> {
         _needPlayerHint = false;
       });
 
+  bool get _modeReady => _mode != GameMode.custom || _customRules != null;
+
   void _tryCreate(Player? me, bool noPlayers) {
     if (me == null) return _askForPlayer(noPlayers);
+    if (!_modeReady) {
+      setState(() => _needModeHint = true);
+      return;
+    }
     _create(me);
   }
 
@@ -148,6 +166,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
       cricketScoring: _scoring,
       legsToWin: _legsToWin,
       perTurnInput: state.lastConfig.perTurnInput,
+      customRules: _mode == GameMode.custom ? _customRules : null,
     );
     _open(OnlineSession(
       state: state,
@@ -170,6 +189,93 @@ class _OnlineScreenState extends State<OnlineScreen> {
       code: code,
       camPairing: _camPairing(state),
     ));
+  }
+
+  Future<void> _describeCustom() async {
+    final result = await Navigator.of(context).push<CustomModeResult>(
+        MaterialPageRoute(builder: (_) => const CustomModeScreen()));
+    if (result == null || !mounted) return;
+    setState(() {
+      _customRules = result.rules;
+      _needModeHint = false;
+    });
+  }
+
+  /// Auswahl eines eigenen Modus: gespeicherte Modi und ggf. der zuletzt
+  /// gespielte, nicht gespeicherte.
+  Widget _customSection(BuildContext context, AppState state) {
+    final theme = Theme.of(context);
+    final saved = state.customModes;
+    final selected = _customRules;
+    final selectedRaw =
+        selected == null ? null : jsonEncode(selected.toJson());
+    final selectedIsSaved = selectedRaw != null &&
+        saved.any((m) => jsonEncode(m.rules.toJson()) == selectedRaw);
+
+    Widget tile(CustomRules rules, {String? subtitle}) {
+      final isSel = selectedRaw != null &&
+          jsonEncode(rules.toJson()) == selectedRaw;
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(isSel
+            ? Icons.radio_button_checked
+            : Icons.radio_button_unchecked),
+        title: Text(rules.name),
+        subtitle: subtitle != null
+            ? Text(subtitle)
+            : rules.description.isEmpty
+                ? null
+                : Text(rules.description,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+        onTap: () => setState(() {
+          _customRules = rules;
+          _needModeHint = false;
+        }),
+        trailing: IconButton(
+          tooltip: 'Regeln ansehen',
+          icon: const Icon(Icons.info_outline),
+          onPressed: () => showRulesDialog(context, rules),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Die Regeln werden beim Start an deinen Gegner geschickt. '
+          'Er muss den Modus nicht gespeichert haben.',
+          style: theme.textTheme.bodySmall,
+        ),
+        if (_needModeHint && selected == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Wähle zuerst einen Modus aus.',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: _hintRed)),
+          ),
+        const SizedBox(height: 4),
+        if (selected != null && !selectedIsSaved)
+          tile(selected, subtitle: 'Zuletzt gespielt, nicht gespeichert'),
+        for (final m in saved) tile(m.rules),
+        if (saved.isEmpty && selected == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('Du hast noch keine eigenen Modi gespeichert.',
+                style: theme.textTheme.bodyMedium),
+          ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: _describeCustom,
+          icon: const Icon(Icons.auto_awesome),
+          label: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('Neuen Modus beschreiben'),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
   }
 
   @override
@@ -271,11 +377,20 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   ButtonSegment(value: 301, label: Text('301')),
                   ButtonSegment(value: 501, label: Text('501')),
                   ButtonSegment(value: 0, label: Text('Cricket')),
+                  ButtonSegment(value: -1, label: Text('Eigener')),
                 ],
-                selected: {_mode == GameMode.cricket ? 0 : _startScore},
+                selected: {
+                  _mode == GameMode.cricket
+                      ? 0
+                      : _mode == GameMode.custom
+                          ? -1
+                          : _startScore
+                },
                 onSelectionChanged: (s) => setState(() {
                   if (s.first == 0) {
                     _mode = GameMode.cricket;
+                  } else if (s.first == -1) {
+                    _mode = GameMode.custom;
                   } else {
                     _mode = GameMode.x01;
                     _startScore = s.first;
@@ -295,6 +410,9 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   value: _doubleOut,
                   onChanged: (v) => setState(() => _doubleOut = v),
                 ),
+              ] else if (_mode == GameMode.custom) ...[
+                const SizedBox(height: 8),
+                _customSection(context, state),
               ] else ...[
                 const SizedBox(height: 8),
                 SegmentedButton<CricketScoring>(
@@ -336,7 +454,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   ],
                 ),
               ),
-              if (configured && me != null)
+              if (configured && me != null && _modeReady)
                 FilledButton.icon(
                   onPressed: () => _create(me),
                   icon: const Icon(Icons.add_link),

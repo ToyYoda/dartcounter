@@ -436,8 +436,17 @@ class OnlineSession extends ChangeNotifier {
         if (isHost) _startGame(config ?? state.lastConfig, [me.id, id]);
         break;
       case 'start':
-        final cfg = GameConfig.fromJson(
-            Map<String, dynamic>.from(msg['config'] as Map));
+        // Bei eigenen Modi stecken die kompletten Regeln in der Config;
+        // der Zufall ist aus der Match-ID geseedet, beide spielen gleich.
+        final GameConfig cfg;
+        try {
+          cfg = GameConfig.fromJson(
+              Map<String, dynamic>.from(msg['config'] as Map));
+        } on FormatException catch (e) {
+          _fail('Der Spielmodus des Gegners lässt sich hier nicht '
+              'spielen: ${e.message}');
+          return;
+        }
         final ids = List<String>.from(msg['playerIds'] as List);
         _closeCurrentMatch();
         state.startMatch(cfg, ids, id: msg['matchId'] as String?);
