@@ -15,7 +15,8 @@ const List<Map<String, dynamic>> iceServers = [
 
 /// Version des Online-Protokolls; beide Geräte müssen dieselbe haben.
 /// 2: Räume mit mehreren Geräten (/room2), gekoppelte Kamera-Geräte.
-const int onlineProtocolVersion = 2;
+/// 3: Cricket mit Zufallszahlen (ältere Stände würden 15 bis 20 spielen).
+const int onlineProtocolVersion = 3;
 
 /// Adresse der Web-Version (für den Kopplungs-QR-Code).
 const String webAppUrl = 'https://toyyoda.github.io/dartcounter/app/';

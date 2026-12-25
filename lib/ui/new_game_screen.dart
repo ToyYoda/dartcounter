@@ -19,6 +19,7 @@ class NewGameScreen extends StatefulWidget {
 class _NewGameScreenState extends State<NewGameScreen> {
   late GameMode _mode;
   late CricketScoring _cricketScoring;
+  late bool _cricketRandom;
   late bool _perTurnInput;
   late int _startScore;
   late bool _doubleIn;
@@ -40,6 +41,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
     final last = AppScope.read(context).lastConfig;
     _mode = last.mode;
     _cricketScoring = last.cricketScoring;
+    _cricketRandom = last.cricketRandom;
     _perTurnInput = last.perTurnInput;
     _startScore = last.startScore;
     _doubleIn = last.doubleIn;
@@ -67,6 +69,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
       GameConfig(
         mode: _mode,
         cricketScoring: _cricketScoring,
+        cricketRandom: _cricketRandom,
         perTurnInput: _perTurnInput,
         startScore: _startScore,
         doubleIn: _doubleIn,
@@ -199,9 +202,17 @@ class _NewGameScreenState extends State<NewGameScreen> {
                     CricketScoring.cutThroat =>
                       'Treffer auf eigene geschlossene Zahlen geben allen Gegnern Minuspunkte, die sie noch offen haben. Wer alles zu hat und die wenigsten Punkte hat, gewinnt.',
                     CricketScoring.noScore =>
-                      'Keine Punkte: Wer zuerst 15 bis 20 und Bull geschlossen hat, gewinnt.',
+                      'Keine Punkte: Wer zuerst alle Zahlen und Bull geschlossen hat, gewinnt.',
                   },
                   style: theme.textTheme.bodySmall,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Zufällige Zahlen'),
+                  subtitle: const Text(
+                      'Sechs ausgeloste Zahlen statt 15 bis 20, dazu Bull. Jedes Leg wird neu gelost.'),
+                  value: _cricketRandom,
+                  onChanged: (v) => setState(() => _cricketRandom = v),
                 ),
               ],
               ListTile(

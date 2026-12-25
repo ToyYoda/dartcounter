@@ -23,11 +23,12 @@ abstract class MatchEngine {
   /// Wendet ein gespeichertes Ereignis an.
   void apply(GameEvent event);
 
-  /// [matchId] dient im eigenen Modus als Startwert für Zufallszahlen.
+  /// [matchId] dient im eigenen Modus und bei Cricket mit Zufallszahlen als
+  /// Startwert für den Zufall.
   static MatchEngine create(GameConfig config, List<String> playerIds,
           {String matchId = ''}) =>
       switch (config.mode) {
-        GameMode.cricket => CricketEngine(config, playerIds),
+        GameMode.cricket => CricketEngine(config, playerIds, seed: matchId),
         GameMode.custom => CustomEngine(config, playerIds, seed: matchId),
         GameMode.x01 => GameEngine(config, playerIds),
       };

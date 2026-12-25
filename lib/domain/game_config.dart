@@ -93,6 +93,9 @@ class GameConfig {
 
   final CricketScoring cricketScoring;
 
+  /// Cricket: sechs ausgeloste Zahlen (je Leg neu) statt 15 bis 20.
+  final bool cricketRandom;
+
   /// Anzahl gewonnener Legs, die zum Spielsieg nötig sind ("First to").
   final int legsToWin;
 
@@ -112,6 +115,7 @@ class GameConfig {
     this.doubleIn = false,
     this.doubleOut = true,
     this.cricketScoring = CricketScoring.standard,
+    this.cricketRandom = false,
     this.legsToWin = 1,
     this.perTurnInput = false,
     this.customRules,
@@ -135,6 +139,7 @@ class GameConfig {
         CricketScoring.cutThroat => 'Cricket Cut-Throat',
         CricketScoring.noScore => 'Cricket ohne Punkte',
       });
+      if (cricketRandom) parts.add('Zufallszahlen');
     } else {
       parts.add('$startScore');
       parts.add(doubleIn ? 'Double-In' : 'Straight-In');
@@ -150,6 +155,7 @@ class GameConfig {
         doubleIn: doubleIn,
         doubleOut: doubleOut,
         cricketScoring: cricketScoring,
+        cricketRandom: cricketRandom,
         legsToWin: legsToWin,
         perTurnInput: perTurnInput ?? this.perTurnInput,
         customRules: customRules,
@@ -162,6 +168,7 @@ class GameConfig {
         'doubleIn': doubleIn,
         'doubleOut': doubleOut,
         'cricketScoring': cricketScoring.name,
+        'cricketRandom': cricketRandom,
         'legsToWin': legsToWin,
         'perTurnInput': perTurnInput,
         if (customRules != null) 'custom': customRules!.toJson(),
@@ -177,6 +184,7 @@ class GameConfig {
         cricketScoring: CricketScoring.values.firstWhere(
             (s) => s.name == json['cricketScoring'],
             orElse: () => CricketScoring.standard),
+        cricketRandom: json['cricketRandom'] as bool? ?? false,
         legsToWin: json['legsToWin'] as int? ?? 1,
         perTurnInput: json['perTurnInput'] as bool? ?? false,
         customRules: json['custom'] is Map

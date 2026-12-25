@@ -16,7 +16,8 @@ wieder nachzieht, steht in [PLATTFORMEN.md](PLATTFORMEN.md).
   im Spiel jederzeit umschaltbar; Rückgängig
 - Cricket (15–20, Bull) in drei Varianten: Standard (Pluspunkte),
   Cut-Throat (Minuspunkte für alle, die die Zahl noch offen haben),
-  ohne Punkte
+  ohne Punkte. Jede Variante auch mit zufälligen Zahlen: sechs ausgeloste
+  Zahlen statt 15–20, je Leg neu, dazu Bull
 - Finish-Vorschläge (z. B. 121 → T20 T11 D14)
 - Laufendes Spiel wird automatisch gespeichert und kann fortgesetzt werden
 - Spielerprofile mit Langzeitstatistik: 3-Dart-Schnitt, First-9, Checkout-Quote,

@@ -6,20 +6,22 @@ import 'match_engine.dart';
 class CricketPlayerState {
   final String id;
 
-  /// Treffer (0–3) je Zahl: 15–20 und 25 (Bull).
-  final Map<int, int> marks = {for (final t in CricketEngine.targets) t: 0};
+  /// Treffer (0–3) je Zahl des laufenden Legs, siehe [CricketEngine.targets].
+  final Map<int, int> marks = {};
   int points = 0;
   int legsWon = 0;
 
-  CricketPlayerState(this.id);
+  CricketPlayerState(this.id, List<int> targets) {
+    reset(targets);
+  }
 
   bool isClosed(int target) => marks[target]! >= 3;
-  bool get allClosed => CricketEngine.targets.every(isClosed);
+  bool get allClosed => marks.keys.every(isClosed);
 
-  void reset() {
-    for (final t in CricketEngine.targets) {
-      marks[t] = 0;
-    }
+  void reset(List<int> targets) {
+    marks
+      ..clear()
+      ..addAll({for (final t in targets) t: 0});
     points = 0;
   }
 }
@@ -40,6 +42,9 @@ class CricketTurn {
 
 /// Spiellogik für Cricket (15–20 und Bull).
 ///
+/// Mit [GameConfig.cricketRandom] werden statt 15–20 für jedes Leg sechs
+/// Zahlen von 1 bis 20 ausgelost; Bull bleibt immer dabei.
+///
 /// * Standard: Treffer auf eine selbst geschlossene Zahl zählen als
 ///   Pluspunkte, solange mindestens ein Gegner sie noch offen hat.
 ///   Sieg: alle Zahlen zu und mindestens so viele Punkte wie jeder Gegner.
@@ -48,7 +53,15 @@ class CricketTurn {
 ///   viele Punkte wie jeder Gegner.
 /// * Ohne Punkte: wer zuerst alles geschlossen hat, gewinnt.
 class CricketEngine implements MatchEngine {
-  static const List<int> targets = [20, 19, 18, 17, 16, 15, 25];
+  static const List<int> standardTargets = [20, 19, 18, 17, 16, 15, 25];
+
+  /// Zu treffende Zahlen im laufenden Leg, absteigend, Bull (25) zuletzt.
+  List<int> get targets => _targets;
+  List<int> _targets = standardTargets;
+
+  /// Zustand des Zufallsgenerators (aus der Spiel-ID abgeleitet, damit
+  /// Neuberechnen, Rückgängig und Online-Gegner dieselben Zahlen sehen).
+  int _rng;
 
   @override
   final GameConfig config;
@@ -61,21 +74,52 @@ class CricketEngine implements MatchEngine {
   @override
   String? winnerId;
 
-  CricketEngine(this.config, this.playerIds) {
+  CricketEngine(this.config, this.playerIds, {String seed = ''})
+      : _rng = _hash(seed) {
     if (playerIds.isEmpty) {
       throw ArgumentError('Mindestens ein Spieler wird benötigt.');
     }
+    _drawTargets();
     for (final id in playerIds) {
-      players[id] = CricketPlayerState(id);
+      players[id] = CricketPlayerState(id, targets);
     }
   }
 
   factory CricketEngine.replay(Match match) {
-    final engine = CricketEngine(match.config, match.playerIds);
+    final engine =
+        CricketEngine(match.config, match.playerIds, seed: match.id);
     for (final e in match.events) {
       engine.apply(e);
     }
     return engine;
+  }
+
+  // Hash und Generator bleiben unter 2^53, damit sie im Browser (Zahlen sind
+  // dort double) dieselben Werte liefern wie auf Android/Windows.
+  static const int _prime = 0x7fffffff;
+
+  static int _hash(String s) {
+    var h = 7;
+    for (final c in s.codeUnits) {
+      h = (h * 31 + c) % _prime;
+    }
+    return h == 0 ? 1 : h;
+  }
+
+  /// Zufallszahl von 0 bis [max] - 1, reproduzierbar (Park-Miller).
+  int _random(int max) {
+    _rng = _rng * 48271 % _prime;
+    return (_rng >> 8) % max;
+  }
+
+  /// Lost die Zahlen für das nächste Leg aus (nur mit Zufallszahlen).
+  void _drawTargets() {
+    if (!config.cricketRandom) return;
+    final pool = [for (var i = 1; i <= 20; i++) i];
+    final drawn = [
+      for (var i = 0; i < 6; i++) pool.removeAt(_random(pool.length))
+    ]..sort((a, b) => b - a);
+    _targets = List.unmodifiable([...drawn, 25]);
   }
 
   @override
@@ -179,8 +223,9 @@ class CricketEngine implements MatchEngine {
 
   void _startNextLeg() {
     _legIndex++;
+    _drawTargets();
     for (final p in players.values) {
-      p.reset();
+      p.reset(targets);
     }
     _currentIndex = _legIndex % playerIds.length;
   }
