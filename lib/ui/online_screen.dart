@@ -37,6 +37,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
   late bool _doubleIn;
   late bool _doubleOut;
   late CricketScoring _scoring;
+  late bool _cricketRandom;
   late int _legsToWin;
 
   /// Eigener Modus: gewählte Regeln (werden beim Start an den Gegner
@@ -76,6 +77,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
     _doubleIn = last.doubleIn;
     _doubleOut = last.doubleOut;
     _scoring = last.cricketScoring;
+    _cricketRandom = last.cricketRandom;
     _legsToWin = last.legsToWin;
     _meId = _defaultMe(AppScope.read(context));
     _init = true;
@@ -164,6 +166,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
       doubleIn: _doubleIn,
       doubleOut: _doubleOut,
       cricketScoring: _scoring,
+      cricketRandom: _cricketRandom,
       legsToWin: _legsToWin,
       perTurnInput: state.lastConfig.perTurnInput,
       customRules: _mode == GameMode.custom ? _customRules : null,
@@ -430,6 +433,14 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   selected: {_scoring},
                   onSelectionChanged: (s) =>
                       setState(() => _scoring = s.first),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Zufällige Zahlen'),
+                  subtitle: const Text(
+                      'Sechs ausgeloste Zahlen statt 15 bis 20, dazu Bull. Jedes Leg wird neu gelost.'),
+                  value: _cricketRandom,
+                  onChanged: (v) => setState(() => _cricketRandom = v),
                 ),
               ],
               ListTile(

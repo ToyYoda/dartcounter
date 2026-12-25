@@ -134,7 +134,7 @@ class _GameScreenState extends State<GameScreen> {
       padRows = cricket != null ? 4 : 6;
       input = _DartPad(
         numbers: cricket != null
-            ? const [20, 19, 18, 17, 16, 15]
+            ? cricket.targets.where((n) => n != 25).toList()
             : [for (var i = 1; i <= 20; i++) i],
         columns: cricket != null ? 3 : 5,
         multiplier: _multiplier,
@@ -583,7 +583,7 @@ class _CricketBoard extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
     // Zeilenhöhe so, dass die Tabelle möglichst ohne Scrollen passt.
     final rowCount = 1 +
-        CricketEngine.targets.length +
+        engine.targets.length +
         (showPoints ? 1 : 0) +
         (engine.config.legsToWin > 1 ? 1 : 0) +
         1;
@@ -633,7 +633,7 @@ class _CricketBoard extends StatelessWidget {
                           : null,
                     ),
                 ]),
-                for (final t in CricketEngine.targets)
+                for (final t in engine.targets)
                   TableRow(children: [
                     cell(
                       Text(t == 25 ? 'Bull' : '$t',

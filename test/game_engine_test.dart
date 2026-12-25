@@ -340,4 +340,104 @@ void main() {
       expect(s.mpr, closeTo(3, 0.01));
     });
   });
+
+  group('Cricket mit Zufallszahlen', () {
+    const random = GameConfig(mode: GameMode.cricket, cricketRandom: true);
+    CricketEngine create(GameConfig config, String id,
+            [List<String> ids = const ['a', 'b']]) =>
+        MatchEngine.create(config, ids, matchId: id) as CricketEngine;
+
+    /// Schließt alle Zahlen für den Spieler, der gerade dran ist (solo).
+    void closeAll(CricketEngine e) {
+      for (final n in List.of(e.targets)) {
+        for (var i = 0; i < 3; i++) {
+          e.throwDart(single(n));
+        }
+      }
+    }
+
+    test('Sechs verschiedene Zahlen von 1 bis 20 plus Bull', () {
+      final seen = <int>{};
+      for (var i = 0; i < 300; i++) {
+        final targets = create(random, 'spiel-$i').targets;
+        expect(targets, hasLength(7));
+        expect(targets.toSet(), hasLength(7));
+        expect(targets.last, 25);
+        final numbers = targets.take(6).toList();
+        expect(numbers.every((n) => n >= 1 && n <= 20), isTrue);
+        expect(numbers, [...numbers]..sort((a, b) => b - a));
+        seen.addAll(numbers);
+      }
+      expect(seen, hasLength(20));
+    });
+
+    test('Ohne Zufall bleibt es bei 15 bis 20 und Bull', () {
+      final e = create(const GameConfig(mode: GameMode.cricket), 'x');
+      expect(e.targets, [20, 19, 18, 17, 16, 15, 25]);
+    });
+
+    test('Gleiche Spiel-ID ergibt gleiche Zahlen', () {
+      expect(create(random, 'm-42').targets, create(random, 'm-42').targets);
+      expect(create(random, 'm-42').targets,
+          isNot(create(random, 'm-43').targets));
+      // Fester Wert: gespeicherte Spiele dürfen sich nie ändern.
+      expect(create(random, 'm-42').targets, [17, 12, 11, 6, 4, 2, 25]);
+    });
+
+    test('Nur ausgeloste Zahlen zählen', () {
+      final e = create(random, 'm-42');
+      final hit = e.targets.first;
+      final other = [for (var i = 1; i <= 20; i++) i]
+          .firstWhere((n) => !e.targets.contains(n));
+      throwAll(e, [t(hit), t(hit), t(other)]);
+      expect(e.players['a']!.isClosed(hit), isTrue);
+      expect(e.players['a']!.points, 3 * hit);
+      expect(e.turns.first.marks, 6);
+    });
+
+    test('Jedes Leg wird neu ausgelost, Wiederholen ergibt dasselbe', () {
+      const config = GameConfig(
+          mode: GameMode.cricket, cricketRandom: true, legsToWin: 2);
+      final e = create(config, 'm-42', ['a']);
+      final first = e.targets;
+      closeAll(e);
+      expect(e.legsWonBy('a'), 1);
+      expect(e.targets, isNot(first));
+      expect(e.players['a']!.marks.keys, e.targets);
+      final second = e.targets;
+      closeAll(e);
+      expect(e.winnerId, 'a');
+      // Nach dem Sieg bleibt die letzte Tafel stehen.
+      expect(e.targets, second);
+
+      final darts = [for (final turn in e.turns) ...turn.darts];
+      final match = Match(
+        id: 'm-42',
+        config: config,
+        playerIds: const ['a'],
+        events: [
+          for (var i = 0; i < darts.length; i++)
+            GameEvent(
+                seq: i, playerId: 'a', dart: darts[i], at: DateTime(2026)),
+        ],
+        startedAt: DateTime(2026),
+        finishedAt: DateTime(2026),
+        winnerId: 'a',
+      );
+      final back = Match.fromJson(match.toJson());
+      expect(back.config.cricketRandom, isTrue);
+      final replay = MatchEngine.replay(back) as CricketEngine;
+      expect(replay.winnerId, 'a');
+      expect(replay.targets, second);
+      expect(PlayerStats.compute('a', [back]).mpr, closeTo(3, 0.01));
+    });
+
+    test('Einstellung: alte Spiele ohne Feld, Beschreibung', () {
+      final old = const GameConfig(mode: GameMode.cricket).toJson()
+        ..remove('cricketRandom');
+      expect(GameConfig.fromJson(old).cricketRandom, isFalse);
+      expect(random.copyWith(perTurnInput: true).cricketRandom, isTrue);
+      expect(random.description, 'Cricket · Zufallszahlen');
+    });
+  });
 }
